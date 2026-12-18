@@ -194,15 +194,27 @@ function dayOfYearIndex(date) {
 
 const dailyWord = (date = new Date()) => DAILY_WORDS[dayOfYearIndex(date)];
 
+let dailyPlayedInMemory = 0;                        // also remembered here, in case storage isn't available
+
 function lastDailyPlayed() {
-  try { return +localStorage.getItem(DAILY_KEY) || 0; } catch (e) { return 0; }
+  try { return Math.max(+localStorage.getItem(DAILY_KEY) || 0, dailyPlayedInMemory); } catch (e) { return dailyPlayedInMemory; }
 }
 
 function markDailyPlayed(day) {
+  dailyPlayedInMemory = Math.max(dailyPlayedInMemory, day);
   try { localStorage.setItem(DAILY_KEY, String(day)); } catch (e) { /* private mode: it will offer the daily word again */ }
+  updateFirstOption();
+}
+
+/** "Who goes first" only appears once today's daily word has been played; until then the computer opens. */
+function updateFirstOption() {
+  const unlocked = lastDailyPlayed() === dailyNumber();
+  $('firstsetting').hidden = !unlocked;
+  if (!unlocked) document.querySelector('input[name=first][value=computer]').checked = true;
 }
 
 function newGame(daily = false) {
+  updateFirstOption();                                // (the day may have changed since the page loaded)
   const playerOpens = goesFirst();
   currentDaily = daily && !playerOpens ? dailyLabel() : null;
   currentDailyDay = currentDaily ? dailyNumber() : 0;
