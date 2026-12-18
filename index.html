@@ -255,7 +255,7 @@ function startClock(){
     const left = Math.max(0, Math.ceil((deadline-Date.now())/1000));
     $('clock').textContent = '⏱ ' + left + 's';
     $('clock').style.color = left<=5 ? 'var(--cpu)' : 'var(--ink)';
-    if (left<=0){ stopClock(); if(!over&&!busy) end(false, "Time's up!"); }
+    if (left<=0){ stopClock(); if(!over&&!busy) end(false, "Time's up! " + couldHavePlayed()); }
   };
   tick(); timerId = setInterval(tick, 250);
 }
@@ -345,8 +345,7 @@ $('form').addEventListener('submit', e=>{
   }
   commitHuman(w);
 });
-$('giveup').addEventListener('click', ()=>{
-  if (over||busy) return;
+function couldHavePlayed(){
   // Suggest up to 3 legal moves, most familiar words first. A word counts as familiar if it is on the
   // common list OR is a form of a common word (spoilt <- spoil, stools <- stool).
   const rank = new Map(COMMON.map((w,i) => [w,i]));
@@ -362,9 +361,13 @@ $('giveup').addEventListener('click', ()=>{
   const pool = (clean.length >= 3 ? clean : clean.concat(moves.filter(m => !clean.includes(m))));
   const hint = pool.sort((a,b) => r(a)-r(b)).slice(0,3);
   const odd = hint.filter(w => r(w) === Infinity);
-  end(false, hint.length
+  return hint.length
     ? `You could have played: ${hint.map(w => odd.includes(w) ? w + '*' : w).join(', ')}` + (odd.length ? '   (* an unusual word)' : '')
-    : 'You were stuck: there really was no move.');
+    : 'You were stuck: there really was no move.';
+}
+$('giveup').addEventListener('click', ()=>{
+  if (over||busy) return;
+  end(false, couldHavePlayed());
 });
 $('newgame').addEventListener('click', start);
 $('timelimit').addEventListener('input', showLimit);
