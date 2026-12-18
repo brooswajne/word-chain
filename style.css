@@ -165,3 +165,37 @@ button:disabled { opacity: .45; cursor: default; }
   .card { padding: 12px; }
   button { padding: 8px 14px; }
 }
+
+/* ---- easter egg: beating Impossible ---- */
+.trophy { font-size: .7em; cursor: help; white-space: nowrap; }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+.confetti i {
+  position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 2px; opacity: .95;
+  animation: confetti-fall var(--dur, 3s) var(--delay, 0s) ease-in forwards;
+}
+@keyframes confetti-fall {
+  to { transform: translate3d(var(--drift, 0), 105vh, 0) rotate(var(--spin, 540deg)); opacity: .9; }
+}
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+
+/* ---- your record ---- */
+.record summary { cursor: pointer; font-weight: bold; min-height: 28px; }
+.record-rows { display: grid; gap: 8px; margin: 10px 0 12px; }
+.record-row { display: grid; grid-template-columns: 5.5em 1fr auto; align-items: center; gap: 10px; font-size: 15px; }
+.record-row .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.record-row .bar i { display: block; height: 100%; background: var(--you); border-radius: 999px; }
+.record-row .score { color: var(--mut); font-variant-numeric: tabular-nums; text-align: right; min-width: 7.5em; }
+button.small { min-height: 36px; padding: 4px 14px; font-size: 14px; }
+
+/* ---- share ---- */
+.share { margin-top: 12px; text-align: left; }
+.share-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.share-row button { flex: none; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 15px; }
+.check input { width: 20px; height: 20px; accent-color: var(--you); margin: 0; }
+.share-preview {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--bg); color: var(--mut);
+  font: inherit; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.msg.prompt { color: var(--ink); }

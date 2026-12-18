@@ -48,7 +48,7 @@ function setCurrentWord() {
   box.setAttribute('aria-label', current || 'no word yet');
 }
 function setStatus(text) { $('turn').textContent = text; }
-function setMessage(text) { $('msg').textContent = text; }
+function setMessage(text) { $('msg').textContent = text; $('msg').classList.remove('prompt'); }
 
 function setPlayerControls(enabled) {
   $('input').disabled = !enabled;
@@ -172,6 +172,7 @@ function newGame() {
   $('history').innerHTML = '';
   if (!playerOpens) addToHistory(current, 'cpu');
   $('result').textContent = '';
+  $('share').hidden = true;
   setMessage('');
   setCurrentWord();
   stopClock();
@@ -186,9 +187,159 @@ function endGame(playerWon, reason) {
   gameOver = true;
   stopClock();
   setPlayerControls(false);
+  setStatus(reason);
+  celebrateOrCommiserate(playerWon);
+}
+
+/** Show the result banner, add it to the record, and offer to share it. */
+function celebrateOrCommiserate(playerWon) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
-  setStatus(reason);
+  recordResult(playerWon);
+  if (playerWon && level() === 'expert') beatImpossible();
+  showShare(playerWon);
+}
+
+// ---------- Easter egg: beating Impossible ----------
+
+const STATS_KEY = 'wordchain.record';
+const CONFETTI_COLOURS = ['#e27d62', '#4fae95', '#f2c14e', '#6c8ef5', '#d77fd2'];
+
+// Wins and losses per level. Kept in memory and saved to local storage when the browser allows it.
+const emptyRecord = () => Object.fromEntries(LEVELS.map(l => [l.id, { w: 0, l: 0 }]));
+let record = loadRecord();
+
+function loadRecord() {
+  const fresh = emptyRecord();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
+    for (const id of Object.keys(fresh)) {
+      fresh[id].w = Math.max(0, +(saved[id] && saved[id].w) || 0);
+      fresh[id].l = Math.max(0, +(saved[id] && saved[id].l) || 0);
+    }
+  } catch (e) { /* no storage or bad data: start empty */ }
+  return fresh;
+}
+
+function saveRecord() {
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(record)); } catch (e) { /* private mode: keep in memory only */ }
+}
+
+function recordResult(playerWon) {
+  record[level()][playerWon ? 'w' : 'l']++;
+  saveRecord();
+  renderRecord();
+}
+
+function renderRecord() {
+  $('recordrows').replaceChildren(...LEVELS.map(({ id, name }) => {
+    const { w, l } = record[id];
+    const games = w + l;
+    const row = document.createElement('div');
+    row.className = 'record-row';
+    const label = document.createElement('span');
+    label.textContent = name;
+    const bar = document.createElement('span');
+    bar.className = 'bar';
+    const fill = document.createElement('i');
+    fill.style.width = games ? Math.round(100 * w / games) + '%' : '0%';
+    bar.appendChild(fill);
+    const score = document.createElement('span');
+    score.className = 'score';
+    score.textContent = games ? `${w} won, ${l} lost` : 'no games yet';
+    row.append(label, bar, score);
+    return row;
+  }));
+  showTrophy();
+}
+
+function resetRecord() {
+  if (!window.confirm('Reset your win-loss record for every level?')) return;
+  record = emptyRecord();
+  saveRecord();
+  renderRecord();
+}
+
+function showTrophy() {
+  const wins = record.expert.w;
+  const badge = $('trophy');
+  badge.hidden = !wins;
+  badge.textContent = wins > 1 ? `🏆×${wins}` : wins ? '🏆' : '';
+  badge.title = wins ? `You have beaten Impossible ${wins === 1 ? 'once' : wins + ' times'}.` : '';
+}
+
+// ---------- Sharing the result ----------
+
+const SHARE_URL = 'https://wibolton.github.io/word-chain/';
+let lastResult = null;                              // { playerWon, levelName } for the game that just ended
+
+function showShare(playerWon) {
+  lastResult = { playerWon, levelName: levelName(level()) };
+  $('share').hidden = false;
+  updateSharePreview();
+}
+
+/** The text that would be shared: the result and game length, optionally the flow of words, and the link. */
+function buildShareText(includeWords) {
+  const chips = [...document.querySelectorAll('#history .chip')];
+  const count = chips.length;
+  const { playerWon, levelName: name } = lastResult;
+  const words = count === 1 ? '1 word' : `${count} words`;
+  const headline = playerWon
+    ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}!`
+    : `🤖 ${name} beat me in ${words}`;
+  const lines = ['Word Chain', headline];
+  if (includeWords) {
+    lines.push(chips.map(chip => chip.textContent).join(' → '));
+  }
+  lines.push('', 'Can you beat it? ' + SHARE_URL);
+  return lines.join('\n');
+}
+
+function updateSharePreview() {
+  if (lastResult) $('sharepreview').textContent = buildShareText($('sharewords').checked);
+}
+
+async function shareResult() {
+  const text = buildShareText($('sharewords').checked);
+  const button = $('sharebtn');
+  const done = label => { button.textContent = label; setTimeout(() => { button.textContent = 'Share result'; }, 2000); };
+  try {
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {     // phones: the share sheet
+      await navigator.share({ text });
+    } else {
+      await navigator.clipboard.writeText(text);
+      done('Copied!');
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;                                       // they closed the share sheet
+    window.getSelection().selectAllChildren($('sharepreview'));                     // copying isn't allowed here: select it instead
+    done('Now copy the text');
+  }
+}
+
+function confetti() {
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  for (let i = 0; i < 70; i++) {
+    const piece = document.createElement('i');
+    piece.style.left = Math.random() * 100 + '%';
+    piece.style.background = CONFETTI_COLOURS[i % CONFETTI_COLOURS.length];
+    piece.style.setProperty('--delay', (Math.random() * 0.8).toFixed(2) + 's');
+    piece.style.setProperty('--dur', (2.2 + Math.random() * 1.6).toFixed(2) + 's');
+    piece.style.setProperty('--drift', Math.round(Math.random() * 160 - 80) + 'px');
+    piece.style.setProperty('--spin', Math.round(360 + Math.random() * 720) + 'deg');
+    box.appendChild(piece);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 4800);
+}
+
+function beatImpossible() {
+  $('result').textContent = '🏆 You beat Impossible! 🏆';
+  setStatus($('turn').textContent + " Nobody was supposed to be able to do that.");
+  showTrophy();
+  confetti();
 }
 
 function playMove(word, who) {
@@ -230,25 +381,28 @@ function computerTurn() {
   }, COMPUTER_DELAY_MS);
 }
 
-/** The computer has no move at this level: offer a bigger vocabulary, or take the win. */
+/**
+ * The computer has no move at this level, so the player has won it. Celebrate and offer to share right away, and
+ * also offer to carry on against the next level up, whose bigger vocabulary may still have a move. If they don't,
+ * the game simply stays as it is until they start a new one.
+ */
 function computerStuck() {
   const stuckMessage = `The computer is stuck after "${current}".`;
   const higher = nextLevelWithMoves(current, used, level());
   if (!higher) { endGame(true, stuckMessage); return; }
 
   setStatus(stuckMessage);
-  askInMessageLine('You beat its vocabulary.',
+  celebrateOrCommiserate(true);                       // recorded at this level; the game itself carries on
+  askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
       setMessage('');
+      $('result').textContent = '';
+      $('share').hidden = true;
       setLevel(higher);
       computerTurn();
-    }),
-    makeButton('Take the win', () => {
-      if (gameOver) return;
-      setMessage('');
-      endGame(true, stuckMessage);
-    }, true));
+    }));
+  $('msg').classList.add('prompt');                   // an invitation, not a warning: neutral colour
 }
 
 function submitWord(event) {
@@ -303,6 +457,10 @@ for (const radio of document.querySelectorAll('input[name=first]')) {
 }
 showTimeLimit();
 showLevel();
+$('resetstats').addEventListener('click', resetRecord);
+$('sharebtn').addEventListener('click', shareResult);
+$('sharewords').addEventListener('change', updateSharePreview);
+renderRecord();
 // On small screens start with the rules folded away so the game is on screen.
 if (window.matchMedia('(max-width: 600px)').matches) $('rules').open = false;
 newGame();

@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4efe4">
 <title>Word Chain</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <main>
-  <h1>Word Chain</h1>
+  <h1>Word Chain <span id="trophy" class="trophy" hidden></span></h1>
   <p class="sub">Add a letter or change a letter. Last one standing wins.</p>
 
   <section class="card board">
@@ -29,6 +29,13 @@
       <button class="alt" id="newgame" type="button">New game</button>
     </div>
     <div class="result" id="result"></div>
+    <div class="share" id="share" hidden>
+      <div class="share-row">
+        <button id="sharebtn" type="button">Share result</button>
+        <label class="check"><input type="checkbox" id="sharewords"> <span>Include the words</span></label>
+      </div>
+      <pre class="share-preview" id="sharepreview"></pre>
+    </div>
   </section>
 
   <h2 class="history-title">Words so far</h2>
@@ -54,6 +61,12 @@
     </div>
   </section>
 
+  <details class="card record" id="record" open>
+    <summary>Your record</summary>
+    <div class="record-rows" id="recordrows"></div>
+    <button class="alt small" id="resetstats" type="button">Reset record</button>
+  </details>
+
   <details class="card rules" id="rules" open>
     <summary>Rules</summary>
     <ul>
@@ -68,15 +81,15 @@
 </main>
 
 <!-- word data -->
-<script src="data/esdb.js?v=15"></script>
-<script src="data/common.js?v=15"></script>
-<script src="data/proper.js?v=15"></script>
+<script src="data/esdb.js?v=24"></script>
+<script src="data/common.js?v=24"></script>
+<script src="data/proper.js?v=24"></script>
 <!-- game code (order matters) -->
-<script src="js/dictionary.js?v=15"></script>
-<script src="js/stems.js?v=15"></script>
-<script src="js/rules.js?v=15"></script>
-<script src="js/hints.js?v=15"></script>
-<script src="js/ai.js?v=15"></script>
-<script src="js/game.js?v=15"></script>
+<script src="js/dictionary.js?v=24"></script>
+<script src="js/stems.js?v=24"></script>
+<script src="js/rules.js?v=24"></script>
+<script src="js/hints.js?v=24"></script>
+<script src="js/ai.js?v=24"></script>
+<script src="js/game.js?v=24"></script>
 </body>
 </html>
