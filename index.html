@@ -4,33 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Word Chain</title>
-<style>
-  :root{--bg:#f6f1e7;--ink:#2b2a33;--you:#2f6f5e;--cpu:#b4533c;--card:#fffdf8;--mut:#8a8577}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:Georgia,serif;background:var(--bg);color:var(--ink);display:flex;justify-content:center}
-  main{width:min(560px,100%);padding:24px 16px 48px}
-  h1{margin:0 0 4px;font-size:28px}
-  .sub{color:var(--mut);margin:0 0 18px;font-size:14px}
-  .rules{background:var(--card);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:18px}
-  .rules summary{cursor:pointer;font-weight:bold}
-  .rules li{margin:4px 0}
-  .current{text-align:center;margin:20px 0 6px}
-  .current .word{font-size:56px;letter-spacing:6px;text-transform:uppercase;font-weight:bold;min-height:68px}
-  .turn{text-align:center;color:var(--mut);min-height:22px;margin-bottom:12px}
-  form{display:flex;gap:8px}
-  input{flex:1;font-size:22px;padding:10px 12px;border:2px solid #cfc8b6;border-radius:8px;background:#fff;text-transform:lowercase}
-  input:focus{outline:none;border-color:var(--you)}
-  button{font-size:16px;padding:10px 16px;border:0;border-radius:8px;background:var(--you);color:#fff;cursor:pointer;font-family:inherit}
-  button.alt{background:#fff;color:var(--ink);border:2px solid #cfc8b6}
-  button:disabled{opacity:.5;cursor:default}
-  .msg{min-height:22px;margin:10px 0;color:var(--cpu);font-size:14px}
-  .row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center}
-  .history{margin-top:18px;display:flex;flex-wrap:wrap;gap:6px}
-  .chip{padding:4px 10px;border-radius:999px;font-size:14px;color:#fff}
-  .chip.you{background:var(--you)} .chip.cpu{background:var(--cpu)}
-  .result{text-align:center;font-size:22px;font-weight:bold;margin:14px 0}
-  select{font-size:14px;padding:8px;border-radius:8px;border:2px solid #cfc8b6;background:#fff;font-family:inherit}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
@@ -48,25 +22,25 @@
     </ul>
   </details>
 
-  <div class="row" style="margin-bottom:10px">
+  <div class="setup">
     <label>Computer level:
       <select id="level">
         <option value="easy">Easy</option>
         <option value="medium" selected>Medium</option>
         <option value="hard">Hard</option>
-        <option value="expert">Very hard</option>
+        <option value="expert">Impossible</option>
       </select>
     </label>
-    <label style="display:flex;align-items:center;gap:8px">Turn timer:
-      <input type="range" id="timelimit" min="0" max="18" step="1" value="0" style="flex:none;width:150px;padding:0;border:0">
-      <b id="limitlabel" style="min-width:64px">No timer</b>
+    <label class="timer-label">Turn timer:
+      <input type="range" id="timelimit" min="0" max="18" step="1" value="0">
+      <b id="limitlabel">No timer</b>
     </label>
     <button class="alt" id="newgame">New game</button>
   </div>
 
   <div class="current"><div class="word" id="word"></div></div>
   <div class="turn" id="turn"></div>
-  <div class="turn" id="clock" style="font-size:22px;font-weight:bold;min-height:30px"></div>
+  <div class="turn" id="clock"></div>
 
   <form id="form" autocomplete="off">
     <input id="input" placeholder="your word" maxlength="12" autocapitalize="off" spellcheck="false">
@@ -78,301 +52,16 @@
   <div class="history" id="history"></div>
 </main>
 
-<script src="words.js"></script>
-<script src="common.js"></script>
-<script src="proper.js"></script>
-<script>
-// ---------- Dictionary ----------
-
-// ALL = full dictionary (dwyl/english-words, any length) used to check YOUR words.
-const ALL = new Set(ALL_TEXT.split(' '));
-// Proper nouns (names, places, brands) and abbreviations are not allowed for anyone.
-const BANNED = new Set(PROPER_TEXT.split(' '));
-BANNED.forEach(w => ALL.delete(w));
-// The computer plays from the most frequent words (Kaggle unigram_freq); a bigger slice as difficulty rises.
-const COMMON = COMMON_TEXT.split(' ').filter(w => !BANNED.has(w));
-const VOCAB = {
-  easy:   new Set(COMMON.slice(0, 3000)),
-  medium: new Set(COMMON.slice(0, 6000)),
-  hard:   new Set(COMMON),   // top ~20,000 (more once plurals / -ed / -ing forms are added below)
-};
-COMMON.forEach(w => ALL.add(w));
-// If a word is in a level's vocabulary, its plural / -ed / -ing forms are too (when they're real words):
-// so "stool" at Medium also allows "stools", "spool" at Hard allows "spools", etc.
-function inflections(w){
-  const out = [w+'s'];
-  if (/(s|x|z|ch|sh)$/.test(w)) out.push(w+'es');
-  if (/[^aeiou]y$/.test(w)) out.push(w.slice(0,-1)+'ies');
-  if (w.endsWith('e')) out.push(w+'d', w.slice(0,-1)+'ing'); else out.push(w+'ed', w+'ing');
-  if (/[^aeiou][aeiou][^aeiouwxy]$/.test(w) && w.length <= 5) out.push(w+w.at(-1)+'ed', w+w.at(-1)+'ing');
-  return out;
-}
-// British spellings of common (mostly American-ranked) words: color->colour, realize->realise, center->centre,
-// defense->defence, traveled->travelled, learned->learnt ... A British variant gets its American twin's rank.
-const BRIT_PAIRS = Object.fromEntries('gray:grey tire:tyre plow:plough aluminum:aluminium pajamas:pyjamas curb:kerb skeptic:sceptic mold:mould molds:moulds catalog:catalogue dialog:dialogue analog:analogue cozy:cosy donut:doughnut sulfur:sulphur maneuver:manoeuvre pediatric:paediatric fetus:foetus check:cheque checks:cheques'.split(' ').map(p => p.split(':')));
-const T_PASTS = new Set(['learn','spell','dream','burn','smell','spoil','spill','leap','kneel','lean','dwell']);
-function britishVariants(w){
-  const out = new Set();
-  if (BRIT_PAIRS[w]) out.add(BRIT_PAIRS[w]);
-  if (w.length >= 4){
-    if (/(col|favor|hon|lab|neighb|hum|harb|flav|vap|od|rum|tum|arm|behavi|savi|val|splend|parl|endeav|arb|cand|rig|vig|ferv|glam|clam|ten|fav)or(s|ed|ing|ite|able|ful|ful)?$/.test(w)) out.add(w.replace(/or(s|ed|ing|ite|able|ful)?$/, 'our$1'));  // color, favorite, honored
-    if (w.length >= 7 && /iz(e|es|ed|ing|ation|ations)$/.test(w)) out.add(w.replace(/iz(e|es|ed|ing|ation|ations)$/, 'is$1'));                          // realize, organization
-    if (/(center|meter|theater|fiber|liter|caliber|saber|somber|luster)(s)?$/.test(w)) out.add(w.replace(/er(s)?$/, 're$1'));                                                                      // center, meter, theater
-    if (/(defense|offense|license|pretense)(s)?$/.test(w)) out.add(w.replace(/ense(s)?$/, 'ence$1'));                                                                // defense, license
-    if (/(trav|cancel|model|label|level|marvel|counsel|fuel|jewel|signal|total|equal|channel|tunnel|quarrel|panel|rival|duel|dial)(ed|ing|er|ers)$/.test(w)) out.add(w.replace(/l(ed|ing|er|ers)$/, 'll$1'));                               // traveled
-    if (w.endsWith('ed')){ const b = w.slice(0,-2); if (T_PASTS.has(b)) out.add(b+'t'); if (b.endsWith('ll') && T_PASTS.has(b.slice(0,-1))) out.add(b.slice(0,-1)+'t'); }
-  }
-  return [...out].filter(v => v !== w && ALL.has(v) && !BANNED.has(v));
-}
-const BRIT_TWIN = new Map();
-for (const w of COMMON) for (const v of britishVariants(w)) if (!BRIT_TWIN.has(v)) BRIT_TWIN.set(v, w);
-for (const lv of ['easy','medium','hard']){
-  const set = VOCAB[lv];
-  for (const w of [...set]) for (const v of britishVariants(w)) set.add(v);
-  for (const w of [...set]) for (const f of inflections(w)) if (ALL.has(f)) set.add(f);
-}
-VOCAB.expert = new Set([...ALL].filter(w => /[aeiouy]/.test(w)));   // very hard: the whole dictionary (no proper nouns; vowel-less junk like 'cwt' dropped)
-const vocab = () => VOCAB[document.getElementById('level').value] || VOCAB.medium;
-
-// ---------- Stems ----------
-const IRREGULAR = `run ran runs running|go went gone goes going|be was were been being|eat ate eaten eats eating|see saw seen sees seeing|take took taken takes taking|give gave given gives giving|know knew known knows knowing|grow grew grown grows growing|throw threw thrown throws throwing|draw drew drawn draws drawing|fly flew flown flies flying|swim swam swum swims swimming|sing sang sung sings singing|drink drank drunk drinks drinking|begin began begun begins beginning|write wrote written writes writing|ride rode ridden rides riding|rise rose risen rises rising|speak spoke spoken speaks speaking|break broke broken breaks breaking|choose chose chosen chooses choosing|steal stole stolen steals stealing|wear wore worn wears wearing|tear tore torn tears tearing|swear swore sworn swears swearing|freeze froze frozen freezes freezing|drive drove driven drives driving|bite bit bitten bites biting|hide hid hidden hides hiding|forget forgot forgotten forgets forgetting|get got gotten gets getting|sit sat sits sitting|stand stood stands standing|find found finds finding|bind bound binds binding|wind wound winds winding|buy bought buys buying|bring brought brings bringing|think thought thinks thinking|catch caught catches catching|teach taught teaches teaching|fight fought fights fighting|seek sought seeks seeking|sell sold sells selling|tell told tells telling|hold held holds holding|keep kept keeps keeping|sleep slept sleeps sleeping|sweep swept sweeps sweeping|feel felt feels feeling|leave left leaves leaving|lose lost loses losing|mean meant means meaning|meet met meets meeting|send sent sends sending|spend spent spends spending|build built builds building|lend lent lends lending|bend bent bends bending|have had has having|do did does done doing|say said says saying|make made makes making|come came comes coming|become became becomes becoming|sink sank sunk sinks sinking|ring rang rung rings ringing|spring sprang sprung springs springing|shrink shrank shrunk shrinks shrinking|stick stuck sticks sticking|strike struck strikes striking|dig dug digs digging|hang hung hangs hanging|shine shone shines shining|lead led leads leading|read reads reading|spoil spoils spoiled spoilt spoiling|learn learns learned learnt learning|burn burns burned burnt burning|dream dreams dreamed dreamt dreaming|spell spells spelled spelt spelling|smell smells smelled smelt smelling|spill spills spilled spilt spilling|leap leaps leaped leapt leaping|kneel kneels kneeled knelt kneeling|deal deals dealt dealing|dwell dwells dwelled dwelt dwelling|lean leans leaned leant leaning|bless blesses blessed blest blessing|dip dips dipped dipt dipping|mouse mice|man men|woman women|child children|foot feet|tooth teeth|goose geese|wife wives|knife knives|leaf leaves|wolf wolves|good better best|bad worse worst`
-  .split('|').map(g => g.split(' '));
-const IRR_GROUP = new Map();
-IRREGULAR.forEach((g,i) => g.forEach(w => { if(!IRR_GROUP.has(w)) IRR_GROUP.set(w, []); IRR_GROUP.get(w).push(i); }));
-
-// BAN = clear-cut inflections only (plural / -s, -ed, -ing, irregular verbs), and only when the base is a COMMON word.
-// Anything less certain is only a WARNING (see possiblySameStem below).
-const COMMON_SET = new Set(COMMON);
-function stemCandidates(w, dict = COMMON_SET, loose = false){
-  const out = new Set([w]);
-  const tryBase = (b) => { if (b.length >= 3 && dict.has(b)) { out.add(b); } };
-  if (w.endsWith('ies')) tryBase(w.slice(0,-3)+'y');
-  if (w.endsWith('es')){
-    const b = w.slice(0,-2);
-    // only treat -es as its own ending after s/x/z/ch/sh/o (boxes, wishes, heroes); NOT tones -> ton
-    if (loose || /(s|x|z|ch|sh|o)$/.test(b)) tryBase(b);
-  }
-  if (w.endsWith('s') && !w.endsWith('ss')) tryBase(w.slice(0,-1));
-  if (w.endsWith('ed')){ const b=w.slice(0,-2); if (dict.has(b+'e')) tryBase(b+'e'); else tryBase(b); if (b.length>3 && b.at(-1)===b.at(-2)) tryBase(b.slice(0,-1)); }
-  if (w.endsWith('ing')){ const b=w.slice(0,-3); if (dict.has(b+'e')) tryBase(b+'e'); else tryBase(b); if (b.length>3 && b.at(-1)===b.at(-2)) tryBase(b.slice(0,-1)); }
-  if (loose){
-    if (w.endsWith('er')){ const b=w.slice(0,-2); tryBase(b); tryBase(b+'e'); }
-    if (w.endsWith('ly')) tryBase(w.slice(0,-2));
-  }
-  return out;
-}
-// Two words clash (BAN) if their stem families overlap. Also compare each word's
-// candidates against the other word itself (walk vs walked).
-function sameStem(a,b){
-  if (a===b) return true;
-  const ga = IRR_GROUP.get(a), gb = IRR_GROUP.get(b);
-  if (ga && gb && ga.some(x => gb.includes(x))) return true;
-  const A = stemCandidates(a), B = stemCandidates(b);
-  for (const x of A) if (B.has(x)) return true;
-  return false;
-}
-
-// "Possibly the same stem": looser matches that only trigger a WARNING (the player may play anyway).
-// guilt/guilty, kind/kindness, help/helpful, act/action, sun/sunny ...
-const LOOSE_SUFFIXES = ['y','ily','ier','iest','ness','ment','ful','less','ish','able','est','ion','ation','al','en','ive','ous'];
-function looseCandidates(w){
-  const out = new Set(stemCandidates(w, ALL, true));
-  for (const suf of LOOSE_SUFFIXES){
-    if (!w.endsWith(suf) || w.length-suf.length < 3) continue;
-    const b = w.slice(0,-suf.length);
-    const add = x => { if (x.length >= 3 && x !== w && ALL.has(x)) out.add(x); };
-    add(b); add(b+'e');
-    if (b.length>2 && b.at(-1)===b.at(-2)) add(b.slice(0,-1));   // sunny -> sun
-    if (suf.startsWith('i')) add(b+'y');                          // happily -> happy
-  }
-  return out;
-}
-function possiblySameStem(a,b){
-  if (a===b || sameStem(a,b)) return true;
-  const A = looseCandidates(a), B = looseCandidates(b);
-  for (const x of A) if (B.has(x)) return true;
-  const [sh,lg] = a.length<=b.length ? [a,b] : [b,a];     // act/action, nation/national
-  return sh.length >= 4 && lg.startsWith(sh) && lg.length-sh.length >= 2 && lg.length-sh.length <= 5;
-}
-
-// ---------- Moves ----------
-const ALPHA = 'abcdefghijklmnopqrstuvwxyz';
-function neighbours(w, dict = ALL){
-  const res = new Set();
-  for (let i=0;i<w.length;i++){
-    for (const c of ALPHA){
-      if (c!==w[i]) res.add(w.slice(0,i)+c+w.slice(i+1)); // change
-    }
-  }
-  for (let i=0;i<=w.length;i++){
-    for (const c of ALPHA) res.add(w.slice(0,i)+c+w.slice(i)); // add
-  }
-  return [...res].filter(x => dict.has(x));
-}
-function legalMoves(cur, used, dict = ALL, careful = false){
-  const clash = careful ? possiblySameStem : sameStem;
-  return neighbours(cur, dict).filter(n => !used.some(u => clash(u,n)));
-}
-function whyIllegal(cur, w, used){
-  if (!/^[a-z]+$/.test(w)) return 'Letters only, please.';
-  if (BANNED.has(w)) return `"${w}" isn't allowed (a name, place, brand or abbreviation).`;
-  if (!ALL.has(w)) return `"${w}" isn't in my dictionary.`;
-  if (!neighbours(cur).includes(w)) return `"${w}" isn't one added or changed letter away from "${cur}".`;
-  const clash = used.find(u => sameStem(u,w));
-  if (clash) return clash===w ? `"${w}" has already been played.` : `"${w}" shares a stem with "${clash}", which was already played.`;
-  return null;
-}
-
-// ---------- Game ----------
-const $ = id => document.getElementById(id);
-let cur, used, over, busy;
-
-function start(){
-  // Starting word: a 3-letter word from the 1,500 most frequent words, with plenty of moves available
-  const NOT_WORDS = new Set('jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat sun com net org inc est tel fax int dev vol min max mac las san tom lee sex gay ass non pre pro per via ads mrs sir lol god top log'.split(' '));
-  const starters = COMMON.slice(0,1500).filter(w => w.length===3 && !NOT_WORDS.has(w) && legalMoves(w,[w],VOCAB.easy).length>=5);
-  cur = starters[Math.floor(Math.random()*starters.length)];
-  used = [cur]; over = false; busy = false;
-  $('history').innerHTML = ''; addChip(cur, 'cpu');
-  $('result').textContent = ''; $('msg').textContent = '';
-  setWord();
-  setTurn('The computer starts with this word. Your move!');
-  setInputs(true); $('input').focus(); startClock();
-}
-function setWord(){ $('word').textContent = cur; }
-function setTurn(t){ $('turn').textContent = t; }
-let timerId=null, deadline=0;
-const fmtSecs = n => n===0 ? 'No timer' : n<60 ? n+'s' : Math.floor(n/60)+'m'+(n%60? ' '+(n%60)+'s':'');
-const timeLimit = () => (+$('timelimit').value||0)*10;          // slider steps of 10 seconds, 0 = off
-function showLimit(){ $('limitlabel').textContent = fmtSecs(timeLimit()); }
-function stopClock(){ clearInterval(timerId); timerId=null; $('clock').textContent=''; }
-function startClock(){
-  stopClock();
-  const secs = timeLimit();
-  if (!secs) return;
-  deadline = Date.now() + secs*1000;
-  const tick = () => {
-    const left = Math.max(0, Math.ceil((deadline-Date.now())/1000));
-    $('clock').textContent = '⏱ ' + left + 's';
-    $('clock').style.color = left<=5 ? 'var(--cpu)' : 'var(--ink)';
-    if (left<=0){ stopClock(); if(!over&&!busy) end(false, "Time's up! " + couldHavePlayed()); }
-  };
-  tick(); timerId = setInterval(tick, 250);
-}
-function setInputs(on){ $('input').disabled=!on; $('go').disabled=!on; $('giveup').disabled=!on; if(on)$('input').value=''; }
-function addChip(w, who){ const s=document.createElement('span'); s.className='chip '+who; s.textContent=w; $('history').appendChild(s); }
-function end(youWon, why){
-  over = true; stopClock(); setInputs(false);
-  $('result').textContent = youWon ? '🎉 You win!' : '🤖 Computer wins!';
-  $('result').style.color = youWon ? 'var(--you)' : 'var(--cpu)';
-  setTurn(why);
-}
-
-function pickMove(moves){
-  const level = $('level').value;
-  if (level==='easy') return moves[Math.floor(Math.random()*moves.length)];
-  // score = how few replies the human will have after this move (fewer is better for the computer)
-  const scored = moves.map(m => ({m, n: legalMoves(m, used.concat(m)).length}));
-  scored.sort((a,b)=>a.n-b.n);
-  if (scored[0].n===0) return scored[0].m; // winning move
-  if (level==='hard' || level==='expert') return scored[0].m;
-  const top = scored.slice(0, Math.max(2, Math.ceil(scored.length/4)));
-  return top[Math.floor(Math.random()*top.length)].m;
-}
-
-const LEVELS = ['easy','medium','hard','expert'];
-const LEVEL_NAMES = {easy:'Easy', medium:'Medium', hard:'Hard', expert:'Very hard'};
-// The computer avoids anything that even looks like a stem clash, if it can.
-function movesFor(level){
-  const v = VOCAB[level];
-  let m = legalMoves(cur, used, v, true);
-  if (!m.length) m = legalMoves(cur, used, v);
-  return m;
-}
-function computerTurn(){
-  setTurn('Computer is thinking…'); busy = true; setInputs(false);
-  setTimeout(()=>{
-    const moves = movesFor($('level').value);
-    if (!moves.length){
-      // Stuck at this level: offer to let the computer dig into a bigger vocabulary instead of giving up.
-      const here = LEVELS.indexOf($('level').value);
-      const up = LEVELS.slice(here+1).find(lv => movesFor(lv).length);
-      if (!up){ end(true, `The computer is stuck after "${cur}".`); return; }
-      setTurn(`The computer is stuck after "${cur}"!`);
-      const m = $('msg'); m.innerHTML = '';
-      m.append('You beat its vocabulary. ');
-      const keep = document.createElement('button'); keep.type='button'; keep.textContent = `Keep playing on ${LEVEL_NAMES[up]}`;
-      const win = document.createElement('button'); win.type='button'; win.className='alt'; win.textContent = 'Take the win';
-      keep.style.cssText = win.style.cssText = 'margin-left:6px;padding:4px 10px;font-size:13px';
-      keep.onclick = () => { if (over) return; m.textContent=''; $('level').value = up; computerTurn(); };
-      win.onclick  = () => { if (over) return; m.textContent=''; end(true, `The computer is stuck after "${cur}".`); };
-      m.append(keep, win);
-      return;
-    }
-    const m = pickMove(moves);
-    cur = m; used.push(m); addChip(m,'cpu'); setWord();
-    busy = false;
-    if (!legalMoves(cur, used).length){ end(false, `You're stuck: nothing follows "${cur}".`); return; }
-    setTurn('Your move!'); setInputs(true); $('input').focus(); startClock();
-  }, 700);
-}
-
-function commitHuman(w){
-  $('msg').textContent = ''; stopClock();
-  cur = w; used.push(w); addChip(w,'you'); setWord();
-  if (!legalMoves(cur, used).length){ end(true, `Nothing can follow "${cur}". The computer is stuck!`); return; }
-  computerTurn();
-}
-
-$('form').addEventListener('submit', e=>{
-  e.preventDefault();
-  if (over||busy) return;
-  const w = $('input').value.trim().toLowerCase();
-  const err = whyIllegal(cur, w, used);
-  if (err){ $('msg').textContent = err; return; }
-  const maybe = used.find(u => possiblySameStem(u, w));
-  if (maybe){
-    const m = $('msg');
-    m.innerHTML = '';
-    m.append(`⚠ "${w}" might share a stem with "${maybe}". `);
-    const yes = document.createElement('button'); yes.type='button'; yes.textContent='Play it anyway';
-    const no = document.createElement('button'); no.type='button'; no.className='alt'; no.textContent='Pick another';
-    yes.style.cssText = no.style.cssText = 'margin-left:6px;padding:4px 10px;font-size:13px';
-    yes.onclick = () => { if(!over&&!busy) commitHuman(w); };
-    no.onclick = () => { m.textContent=''; $('input').select(); $('input').focus(); };
-    m.append(yes, no);
-    return;
-  }
-  commitHuman(w);
-});
-function couldHavePlayed(){
-  // Suggest up to 3 legal moves, most familiar words first. A word counts as familiar if it is on the
-  // common list OR is a form of a common word (spoilt <- spoil, stools <- stool).
-  const rank = new Map(COMMON.map((w,i) => [w,i]));
-  const r = w => {
-    let best = rank.has(w) ? rank.get(w) : Infinity;
-    for (const b of stemCandidates(w, COMMON_SET, true)) if (rank.has(b)) best = Math.min(best, rank.get(b));
-    if (BRIT_TWIN.has(w)) best = Math.min(best, rank.get(BRIT_TWIN.get(w)));
-    for (const g of (IRR_GROUP.get(w) || [])) for (const m of IRREGULAR[g]) if (rank.has(m)) best = Math.min(best, rank.get(m));
-    return best;
-  };
-  const moves = legalMoves(cur, used);
-  const clean = moves.filter(m => !used.some(u => possiblySameStem(u,m)));
-  const pool = (clean.length >= 3 ? clean : clean.concat(moves.filter(m => !clean.includes(m))));
-  const hint = pool.sort((a,b) => r(a)-r(b)).slice(0,3);
-  const odd = hint.filter(w => r(w) === Infinity);
-  return hint.length
-    ? `You could have played: ${hint.map(w => odd.includes(w) ? w + '*' : w).join(', ')}` + (odd.length ? '   (* an unusual word)' : '')
-    : 'You were stuck: there really was no move.';
-}
-$('giveup').addEventListener('click', ()=>{
-  if (over||busy) return;
-  end(false, couldHavePlayed());
-});
-$('newgame').addEventListener('click', start);
-$('timelimit').addEventListener('input', showLimit);
-showLimit();
-start();
-</script>
+<!-- word data -->
+<script src="data/esdb.js"></script>
+<script src="data/common.js"></script>
+<script src="data/proper.js"></script>
+<!-- game code (order matters) -->
+<script src="js/dictionary.js"></script>
+<script src="js/stems.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/hints.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/game.js"></script>
 </body>
 </html>
