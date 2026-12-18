@@ -297,11 +297,14 @@ function recordResult(playerWon) {
   renderRecord();
 }
 
-const recordView = () => document.querySelector('input[name=recordview]:checked').value;     // 'daily' | 'other'
+const recordView = () => document.querySelector('input[name=recordview]:checked').value;     // 'daily' | 'all'
+/** Every game, the daily word included, per level. */
+const allGames = () => Object.fromEntries(LEVELS.map(({ id }) => [id,
+  { w: record.daily[id].w + record.other[id].w, l: record.daily[id].l + record.other[id].l }]));
 const totalFor = book => Object.values(book).reduce((t, x) => ({ w: t.w + x.w, l: t.l + x.l }), { w: 0, l: 0 });
 
 function renderRecord() {
-  const book = record[recordView()];
+  const book = recordView() === 'daily' ? record.daily : allGames();
   $('recordrows').replaceChildren(...LEVELS.map(({ id, name }) => {
     const { w, l } = book[id];
     const games = w + l;
@@ -324,7 +327,7 @@ function renderRecord() {
 }
 
 function resetRecord() {
-  if (!window.confirm('Reset your win-loss record, daily and other games, for every level?')) return;
+  if (!window.confirm('Reset your win-loss record for every level?')) return;
   record = emptyRecord();
   saveRecord();
   renderRecord();
@@ -341,7 +344,7 @@ function buildRecordShareText() {
   };
   const lines = ['Word Chain: my record',
     section('Daily word', record.daily) || 'Daily word: no games yet',
-    section('Other games', record.other) || 'Other games: no games yet',
+    section('All games', allGames()) || 'All games: no games yet',
     '', 'Can you beat it? ' + SHARE_URL];
   return lines.join('\n');
 }
@@ -566,8 +569,8 @@ showLevel();
 $('resetstats').addEventListener('click', resetRecord);
 $('sharerecord').addEventListener('click', shareRecord);
 for (const radio of document.querySelectorAll('input[name=recordview]')) radio.addEventListener('change', renderRecord);
-// Open the record on the daily tab if there are daily games, otherwise on the other games.
-document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w + totalFor(record.daily).l ? 'daily' : 'other'}]`).checked = true;
+// Open the record on the daily tab if there are daily games, otherwise on all games.
+document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w + totalFor(record.daily).l ? 'daily' : 'all'}]`).checked = true;
 $('sharebtn').addEventListener('click', shareResult);
 $('sharewords').addEventListener('change', updateSharePreview);
 renderRecord();
