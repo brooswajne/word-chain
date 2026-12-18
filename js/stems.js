@@ -37,6 +37,16 @@ const IRREGULAR = (
   'smell smells smelled smelt smelling|spill spills spilled spilt spilling|leap leaps leaped leapt leaping|' +
   'kneel kneels kneeled knelt kneeling|deal deals dealt dealing|dwell dwells dwelled dwelt dwelling|' +
   'lean leans leaned leant leaning|bless blesses blessed blest blessing|dip dips dipped dipt dipping|' +
+  'hear hears heard hearing|pay pays paid paying|lay lays laid laying|flee flees fled fleeing|' +
+  'slide slides slid sliding|shoot shoots shot shooting|light lights lit lighting|bleed bleeds bled bleeding|' +
+  'breed breeds bred breeding|feed feeds fed feeding|speed speeds sped speeding|weep weeps wept weeping|' +
+  'creep creeps crept creeping|swing swings swung swinging|sting stings stung stinging|cling clings clung clinging|' +
+  'fling flings flung flinging|wring wrings wrung wringing|string strings strung stringing|' +
+  'win wins won winning|spin spins spun spinning|spit spits spat spitting|' +
+  'wake wakes woke woken waking|shake shakes shook shaken shaking|forgive forgives forgave forgiven forgiving|' +
+  'fall falls fell fallen falling|blow blows blew blown blowing|beat beats beaten beating|' +
+  'tread treads trod trodden treading|weave weaves wove woven weaving|arise arises arose arisen arising|' +
+  'awake awakes awoke awoken awaking|slay slays slew slain slaying|stride strides strode stridden striding|' +
   'mouse mice|man men|woman women|child children|foot feet|tooth teeth|goose geese|wife wives|' +
   'knife knives|leaf leaves|wolf wolves|good better best|bad worse worst'
 ).split('|').map(group => group.split(' '));
