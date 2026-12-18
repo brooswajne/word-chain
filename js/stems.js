@@ -62,6 +62,9 @@ const shareIrregularFamily = (a, b) => {
   const fa = IRREGULAR_FAMILY.get(a), fb = IRREGULAR_FAMILY.get(b);
   return !!(fa && fb && fa.some(i => fb.includes(i)));
 };
+// Three-letter verbs ending in "e" whose -ed / -ing forms drop it (aged, using, died).
+const SHORT_E_VERBS = new Set(('age use owe axe ace ice eye awe ape ire die lie tie pie vie dye rue cue due hue sue ' +
+  'hoe toe woe doe ode oke ore ooze').split(' '));
 const overlaps = (setA, setB) => [...setA].some(x => setB.has(x));
 const hasDoubledEnd = s => s.length > 3 && s.at(-1) === s.at(-2);
 
@@ -74,7 +77,10 @@ function stemCandidates(w, dict = COMMON_SET, loose = false) {
   const out = new Set([w]);
   const add = base => { if (base.length >= 3 && dict.has(base)) out.add(base); };
   const addVerbBase = base => {                       // hated -> hate, stopped -> stop
-    add(dict.has(base + 'e') ? base + 'e' : base);
+    // A very short stripped base only gets its "e" back for genuine short verbs: aged -> age, but NOT shed -> she.
+    const withE = base + 'e';
+    const eAllowed = base.length >= 3 || SHORT_E_VERBS.has(withE);
+    add(eAllowed && dict.has(withE) ? withE : base);
     if (hasDoubledEnd(base)) add(base.slice(0, -1));
   };
 

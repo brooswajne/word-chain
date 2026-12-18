@@ -8,38 +8,57 @@ function computerMoves(current, used, level) {
   return careful.length ? careful : legalMoves(current, used, vocab);
 }
 
-const EASY_MIN_REPLIES = 2;      // Easy avoids moves that leave the player this many replies or fewer
-const MEDIUM_SHARE = 0.5;        // Medium picks at random from this share of its moves (the best ones)
+const EASY_MIN_REPLIES = 8;      // Easy avoids moves that leave the player this many replies or fewer
+const MEDIUM_MIN_REPLIES = 3;    // Medium avoids moves that leave the player this many replies or fewer
+const HARD_SHARE = 0.30;         // Hard picks at random from this share (the very best ones)
+const RECALL_SCALE = 6000;       // a word this common (frequency rank) is one a person will nearly always think of
+const DEAD_END_WEIGHT = 2;       // Impossible: a reply that leaves the computer stuck counts this much extra
 
-// How many extra replies (beyond the best move) Hard and Impossible will accept to play a more familiar word.
-const REPLY_SLACK = { hard: 0, expert: 1 };
+/** How likely a person is to think of `word` when they need a reply: 1 for everyday words, less for rare ones. */
+const recallChance = word => Math.min(1, RECALL_SCALE / (commonness(word) + 1));
+
+/** Replies the human has after `move`, counting rare words for less than everyday ones. */
+function replyPressure(move, used) {
+  return legalMoves(move, used.concat(move)).reduce((sum, reply) => sum + recallChance(reply), 0);
+}
+
+/** Like replyPressure, but replies that would leave the computer with no move count extra: it avoids those traps. */
+function lookAheadPressure(move, used, level) {
+  const after = used.concat(move);
+  return legalMoves(move, after).reduce((sum, reply) => {
+    const trapsComputer = computerMoves(reply, after.concat(reply), level).length === 0;
+    return sum + recallChance(reply) * (1 + (trapsComputer ? DEAD_END_WEIGHT : 0));
+  }, 0);
+}
 
 /**
- * Choose a move. Easy plays at random. Otherwise moves are ranked by how few replies they leave the human.
- *   Medium:           random pick from the best quarter.
- *   Hard, Impossible: shut the player down (fewest replies), but among moves that are equally good (Impossible:
- *                     nearly as good) play the most familiar word, so it doesn't reach for odd words needlessly.
+ * Choose a move. Calibrated by simulation against a player who recalls common words much more easily than rare ones.
+ *   Easy:       random, avoiding moves that leave the player a handful of replies or fewer.
+ *   Medium:     random, avoiding moves that leave the player three replies or fewer.
+ *   Hard:       random pick from the best 30% (ranked by how few replies a person would actually think of).
+ *   Impossible: always the move that leaves the fewest likely replies, looking one move further ahead to avoid
+ *               positions where the player can answer with a word that leaves the computer stuck.
+ * Only Impossible always takes a move that wins outright; at the other levels a win is just one of the options.
  */
 function pickMove(moves, used, level) {
-  const ranked = moves
-    .map(move => ({ move, replies: legalMoves(move, used.concat(move)).length }))
-    .sort((a, b) => a.replies - b.replies);
-
-  if (level === 'easy') {
-    // Random, but never a move that leaves the player only one or two replies if there is a roomier choice.
-    const roomy = ranked.filter(r => r.replies > EASY_MIN_REPLIES);
+  if (level === 'easy' || level === 'medium') {
+    const minReplies = level === 'easy' ? EASY_MIN_REPLIES : MEDIUM_MIN_REPLIES;
+    const ranked = moves.map(move => ({ move, replies: legalMoves(move, used.concat(move)).length }));
+    const roomy = ranked.filter(r => r.replies > minReplies);
     const pool = roomy.length ? roomy : ranked;
     return pool[Math.floor(Math.random() * pool.length)].move;
   }
 
-  if (level === 'hard' || level === 'expert') {
-    const slack = ranked[0].replies === 0 ? 0 : REPLY_SLACK[level];      // a winning move is always taken
-    const strong = ranked.filter(r => r.replies <= ranked[0].replies + slack);
-    return strong.reduce((a, b) => (commonness(b.move) < commonness(a.move) ? b : a)).move;
+  if (level === 'expert') {
+    const scored = moves.map(move => ({ move, score: lookAheadPressure(move, used, level) }));
+    const lowest = Math.min(...scored.map(s => s.score));
+    return scored.filter(s => s.score <= lowest + 1e-9)
+                 .reduce((a, b) => (commonness(b.move) < commonness(a.move) ? b : a)).move;
   }
 
-  if (ranked[0].replies === 0) return ranked[0].move;
-  const best = ranked.slice(0, Math.max(2, Math.ceil(ranked.length * MEDIUM_SHARE)));
+  // Hard: rank by how few replies a person would actually think of, then pick from the best few.
+  const ranked = moves.map(move => ({ move, score: replyPressure(move, used) })).sort((a, b) => a.score - b.score);
+  const best = ranked.slice(0, Math.max(2, Math.ceil(ranked.length * HARD_SHARE)));
   return best[Math.floor(Math.random() * best.length)].move;
 }
 

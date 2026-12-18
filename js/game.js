@@ -15,11 +15,36 @@ let current;                       // the word in play
 let used;                          // every word played so far
 let gameOver = false;
 let computerThinking = false;      // true while it's not the player's turn
-const level = () => $('level').value;
+// The difficulty slider holds an index into LEVELS.
+const level = () => LEVELS[+$('level').value].id;
+const LEVEL_HINTS = {
+  easy:   'Plays everyday words and rarely sets traps.',
+  medium: 'Plays common words and sometimes boxes you in.',
+  hard:   'A big vocabulary, and it often boxes you in.',
+  expert: 'The biggest vocabulary, and it tries to box you in every time.',
+};
+function showLevel() {
+  $('levellabel').textContent = levelName(level());
+  $('levelhint').textContent = LEVEL_HINTS[level()];
+}
+function setLevel(id) {
+  $('level').value = LEVELS.findIndex(l => l.id === id);
+  showLevel();
+}
 
 // ---------- Small UI helpers ----------
 
-function setCurrentWord() { $('word').textContent = current; }
+function setCurrentWord() {
+  const box = $('word');
+  box.replaceChildren(...[...current].map(letter => {
+    const tile = document.createElement('span');
+    tile.className = 'tile';
+    tile.textContent = letter;
+    return tile;
+  }));
+  box.style.setProperty('--n', current.length);
+  box.setAttribute('aria-label', current);
+}
 function setStatus(text) { $('turn').textContent = text; }
 function setMessage(text) { $('msg').textContent = text; }
 
@@ -185,7 +210,7 @@ function computerStuck() {
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
       setMessage('');
-      $('level').value = higher;
+      setLevel(higher);
       computerTurn();
     }),
     makeButton('Take the win', () => {
@@ -206,7 +231,8 @@ function submitWord(event) {
   const related = used.find(u => possiblySameStem(u, word));
   if (!related) { playerPlays(word); return; }
 
-  askInMessageLine(`⚠ "${word}" might share a stem with "${related}".`,
+  const verdict = sameStem(related, word) ? 'shares a stem with' : 'might share a stem with';
+  askInMessageLine(`⚠ "${word}" ${verdict} "${related}", which was already played.`,
     makeButton('Play it anyway', () => { if (!gameOver && !computerThinking) playerPlays(word); }),
     makeButton('Pick another', () => { setMessage(''); $('input').select(); $('input').focus(); }, true));
 }
@@ -222,5 +248,9 @@ $('form').addEventListener('submit', submitWord);
 $('giveup').addEventListener('click', giveUp);
 $('newgame').addEventListener('click', newGame);
 $('timelimit').addEventListener('input', showTimeLimit);
+$('level').addEventListener('input', showLevel);
 showTimeLimit();
+showLevel();
+// On small screens start with the rules folded away so the game is on screen.
+if (window.matchMedia('(max-width: 600px)').matches) $('rules').open = false;
 newGame();

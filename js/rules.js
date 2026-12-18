@@ -24,14 +24,16 @@ function legalMoves(current, used, dict = ALL, careful = false) {
   return neighbours(current, dict).filter(w => !used.some(u => clashes(u, w)));
 }
 
-/** Why `word` can't be played right now, or null if it can. */
+/**
+ * Why `word` can't be played right now, or null if it can.
+ * Only an exact repeat is blocked. Stem matches (walk -> walked) are never blocked, because stems are hard to judge:
+ * the player gets a warning instead (see submitWord).
+ */
 function whyIllegal(current, word, used) {
   if (!/^[a-z]+$/.test(word)) return 'Letters only, please.';
   if (BANNED.has(word)) return `"${word}" isn't allowed (a name, place, brand or abbreviation).`;
   if (!ALL.has(word)) return `"${word}" isn't in my dictionary.`;
   if (!neighbours(current).includes(word)) return `"${word}" isn't one added or changed letter away from "${current}".`;
-  const clash = used.find(u => sameStem(u, word));
-  if (clash === word) return `"${word}" has already been played.`;
-  if (clash) return `"${word}" shares a stem with "${clash}", which was already played.`;
+  if (used.includes(word)) return `"${word}" has already been played.`;
   return null;
 }
