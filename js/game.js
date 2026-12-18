@@ -83,6 +83,8 @@ function askInMessageLine(text, ...buttons) {
 // ---------- Turn timer ----------
 
 let timerId = null;
+let levelsBeaten = [];                             // levels the player has already beaten in this game (via "Keep playing")
+let turnLimitUsed = 0;                             // the turn limit (seconds) on the player's latest turn
 
 const timeLimitSeconds = () => (+$('timelimit').value || 0) * TIMER_STEP_SECONDS;   // 0 = off
 function formatSeconds(n) {
@@ -101,6 +103,7 @@ function stopClock() {
 function startClock() {
   stopClock();
   const seconds = timeLimitSeconds();
+  turnLimitUsed = seconds;                          // remembered for the share text (0 = no timer)
   if (!seconds) return;
   const deadline = Date.now() + seconds * 1000;
   const tick = () => {
@@ -150,10 +153,15 @@ function buildStarterPool(levelId) {
     !ODD_STARTERS.has(word) && commonness(word) <= MAX_STARTER_RANK && isGoodStarter(word, VOCAB.hard));
 }
 
-function chooseStarter(levelId) {
+/** The starter pool for a level: 'easy' has its own, every other level shares one. Built once. */
+function starterPoolFor(levelId) {
   const key = levelId === 'easy' ? 'easy' : 'other';
   if (!starterPools[key]) starterPools[key] = buildStarterPool(levelId);
-  const pool = starterPools[key];
+  return starterPools[key];
+}
+
+function chooseStarter(levelId) {
+  const pool = starterPoolFor(levelId);
   const fresh = pool.filter(w => !recentStarters.includes(w));
   const choices = fresh.length ? fresh : pool;
   const word = choices[Math.floor(Math.random() * choices.length)];
@@ -162,9 +170,43 @@ function chooseStarter(levelId) {
   return word;
 }
 
-function newGame() {
+// ---------- The daily word ----------
+// The first game on a browser each day opens with the same word for everybody, so scores can be compared.
+// Each calendar date has its own word, the same every year (see DAILY_WORDS in daily.js). The day number only
+// remembers which day the daily word was last offered; shared results are labelled with the date.
+
+const DAILY_KEY = 'wordchain.dailyPlayed';
+const DAILY_EPOCH = Date.UTC(2026, 11, 18);
+let currentDaily = null;                             // today's date label (e.g. '18 Dec') if this game opened with the daily word
+let currentDailyDay = 0;                             // that day's number, so a game started before midnight still counts for its own day
+
+function dailyNumber(date = new Date()) {
+  const midnight = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((midnight - DAILY_EPOCH) / 86400000) + 1;
+}
+
+const dailyLabel = (date = new Date()) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** Position of a date in a leap-year calendar (0 = 1 January ... 59 = 29 February ... 365 = 31 December). */
+function dayOfYearIndex(date) {
+  return Math.round((Date.UTC(2024, date.getMonth(), date.getDate()) - Date.UTC(2024, 0, 1)) / 86400000);
+}
+
+const dailyWord = (date = new Date()) => DAILY_WORDS[dayOfYearIndex(date)];
+
+function lastDailyPlayed() {
+  try { return +localStorage.getItem(DAILY_KEY) || 0; } catch (e) { return 0; }
+}
+
+function markDailyPlayed(day) {
+  try { localStorage.setItem(DAILY_KEY, String(day)); } catch (e) { /* private mode: it will offer the daily word again */ }
+}
+
+function newGame(daily = false) {
   const playerOpens = goesFirst();
-  current = playerOpens ? '' : chooseStarter(level());
+  currentDaily = daily && !playerOpens ? dailyLabel() : null;
+  currentDailyDay = currentDaily ? dailyNumber() : 0;
+  current = playerOpens ? '' : currentDaily ? dailyWord() : chooseStarter(level());
   used = playerOpens ? [] : [current];
   gameOver = false;
   computerThinking = false;
@@ -176,14 +218,19 @@ function newGame() {
   setMessage('');
   setCurrentWord();
   stopClock();
+  turnLimitUsed = 0;
+  levelsBeaten = [];
   $('input').placeholder = playerOpens ? 'any 3-letter word' : 'your word';
-  setStatus(playerOpens ? 'You go first: type any 3-letter word to start.' : 'The computer starts with this word. Your move!');
+  setStatus(playerOpens ? 'You go first: type any 3-letter word to start.'
+    : currentDaily ? `Today's word: the same start for everyone. Your move!`
+    : 'The computer starts with this word. Your move!');
   setPlayerControls(true);
   $('input').focus();
   if (!playerOpens) startClock();               // the timer only runs once there is a word to answer
 }
 
 function endGame(playerWon, reason) {
+  if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
   stopClock();
   setPlayerControls(false);
@@ -205,20 +252,27 @@ function celebrateOrCommiserate(playerWon) {
 const STATS_KEY = 'wordchain.record';
 const CONFETTI_COLOURS = ['#e27d62', '#4fae95', '#f2c14e', '#6c8ef5', '#d77fd2'];
 
-// Wins and losses per level. Kept in memory and saved to local storage when the browser allows it.
-const emptyRecord = () => Object.fromEntries(LEVELS.map(l => [l.id, { w: 0, l: 0 }]));
+// Wins and losses per level, kept separately for the daily game and for every other game. Held in memory and saved
+// to local storage when the browser allows it.
+const emptyLevels = () => Object.fromEntries(LEVELS.map(l => [l.id, { w: 0, l: 0 }]));
+const emptyRecord = () => ({ daily: emptyLevels(), other: emptyLevels() });
 let record = loadRecord();
 
+function readLevels(saved) {
+  const levels = emptyLevels();
+  for (const id of Object.keys(levels)) {
+    levels[id].w = Math.max(0, +(saved && saved[id] && saved[id].w) || 0);
+    levels[id].l = Math.max(0, +(saved && saved[id] && saved[id].l) || 0);
+  }
+  return levels;
+}
+
 function loadRecord() {
-  const fresh = emptyRecord();
   try {
     const saved = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
-    for (const id of Object.keys(fresh)) {
-      fresh[id].w = Math.max(0, +(saved[id] && saved[id].w) || 0);
-      fresh[id].l = Math.max(0, +(saved[id] && saved[id].l) || 0);
-    }
-  } catch (e) { /* no storage or bad data: start empty */ }
-  return fresh;
+    if (saved.daily || saved.other) return { daily: readLevels(saved.daily), other: readLevels(saved.other) };
+    return { daily: emptyLevels(), other: readLevels(saved) };        // an older record had no daily games
+  } catch (e) { return emptyRecord(); }                                // no storage or bad data: start empty
 }
 
 function saveRecord() {
@@ -226,14 +280,18 @@ function saveRecord() {
 }
 
 function recordResult(playerWon) {
-  record[level()][playerWon ? 'w' : 'l']++;
+  record[currentDaily ? 'daily' : 'other'][level()][playerWon ? 'w' : 'l']++;
   saveRecord();
   renderRecord();
 }
 
+const recordView = () => document.querySelector('input[name=recordview]:checked').value;     // 'daily' | 'other'
+const totalFor = book => Object.values(book).reduce((t, x) => ({ w: t.w + x.w, l: t.l + x.l }), { w: 0, l: 0 });
+
 function renderRecord() {
+  const book = record[recordView()];
   $('recordrows').replaceChildren(...LEVELS.map(({ id, name }) => {
-    const { w, l } = record[id];
+    const { w, l } = book[id];
     const games = w + l;
     const row = document.createElement('div');
     row.className = 'record-row';
@@ -254,14 +312,30 @@ function renderRecord() {
 }
 
 function resetRecord() {
-  if (!window.confirm('Reset your win-loss record for every level?')) return;
+  if (!window.confirm('Reset your win-loss record, daily and other games, for every level?')) return;
   record = emptyRecord();
   saveRecord();
   renderRecord();
 }
 
+/** A short summary of the record, e.g. for sending to a friend. Sections with no games are left out. */
+function buildRecordShareText() {
+  const section = (title, book) => {
+    const total = totalFor(book);
+    if (!total.w && !total.l) return null;
+    const perLevel = LEVELS.filter(({ id }) => book[id].w + book[id].l)
+      .map(({ id, name }) => `${name} ${book[id].w}-${book[id].l}`).join(', ');
+    return `${title}: ${total.w} won, ${total.l} lost (${perLevel})`;
+  };
+  const lines = ['Word Chain: my record',
+    section('Daily word', record.daily) || 'Daily word: no games yet',
+    section('Other games', record.other) || 'Other games: no games yet',
+    '', 'Can you beat it? ' + SHARE_URL];
+  return lines.join('\n');
+}
+
 function showTrophy() {
-  const wins = record.expert.w;
+  const wins = record.daily.expert.w + record.other.expert.w;
   const badge = $('trophy');
   badge.hidden = !wins;
   badge.textContent = wins > 1 ? `🏆×${wins}` : wins ? '🏆' : '';
@@ -274,7 +348,11 @@ const SHARE_URL = 'https://wibolton.github.io/word-chain/';
 let lastResult = null;                              // { playerWon, levelName } for the game that just ended
 
 function showShare(playerWon) {
-  lastResult = { playerWon, levelName: levelName(level()) };
+  lastResult = {
+    playerWon, levelName: levelName(level()), daily: currentDaily, turnLimit: turnLimitUsed,
+    // lower levels already beaten earlier in this same game, so a share doesn't pretend it started at the final level
+    beaten: [...new Set(levelsBeaten)].filter(id => id !== level()).map(levelName),
+  };
   $('share').hidden = false;
   updateSharePreview();
 }
@@ -284,11 +362,16 @@ function buildShareText(includeWords) {
   const chips = [...document.querySelectorAll('#history .chip')];
   const count = chips.length;
   const { playerWon, levelName: name } = lastResult;
-  const words = count === 1 ? '1 word' : `${count} words`;
-  const headline = playerWon
-    ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}!`
-    : `🤖 ${name} beat me in ${words}`;
-  const lines = ['Word Chain', headline];
+  const limit = lastResult.turnLimit ? ` (${formatSeconds(lastResult.turnLimit)} turns)` : '';
+  const words = (count === 1 ? '1 word' : `${count} words`) + limit;
+  // After "Keep playing", show the climb as a ladder: Medium ✅ → Impossible ❌
+  const headline = lastResult.beaten.length
+    ? `${playerWon && name === 'Impossible' ? '🏆' : playerWon ? '🎉' : '🤖'} `
+      + [...lastResult.beaten.map(n => `${n} ✅`), `${name} ${playerWon ? '✅' : '❌'}`].join(' → ') + `, ${words}${playerWon ? '!' : ''}`
+    : playerWon
+      ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}!`
+      : `🤖 ${name} beat me in ${words}`;
+  const lines = [lastResult.daily ? `Word Chain, daily word (${lastResult.daily})` : 'Word Chain', headline];
   if (includeWords) {
     lines.push(chips.map(chip => chip.textContent).join(' → '));
   }
@@ -300,12 +383,11 @@ function updateSharePreview() {
   if (lastResult) $('sharepreview').textContent = buildShareText($('sharewords').checked);
 }
 
-async function shareResult() {
-  const text = buildShareText($('sharewords').checked);
-  const button = $('sharebtn');
-  const done = label => { button.textContent = label; setTimeout(() => { button.textContent = 'Share result'; }, 2000); };
+/** Share `text` through the phone's share sheet, or copy it. If neither is allowed, reveal it selected in `fallback`. */
+async function sendShare(text, button, idleLabel, fallback) {
+  const done = label => { button.textContent = label; setTimeout(() => { button.textContent = idleLabel; }, 2000); };
   try {
-    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {     // phones: the share sheet
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {         // phones: the share sheet
       await navigator.share({ text });
     } else {
       await navigator.clipboard.writeText(text);
@@ -313,10 +395,15 @@ async function shareResult() {
     }
   } catch (e) {
     if (e && e.name === 'AbortError') return;                                       // they closed the share sheet
-    window.getSelection().selectAllChildren($('sharepreview'));                     // copying isn't allowed here: select it instead
+    fallback.textContent = text;
+    fallback.hidden = false;
+    window.getSelection().selectAllChildren(fallback);                              // copying isn't allowed: select it instead
     done('Now copy the text');
   }
 }
+
+const shareResult = () => sendShare(buildShareText($('sharewords').checked), $('sharebtn'), 'Share result', $('sharepreview'));
+const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'Share record', $('recordsharetext'));
 
 function confetti() {
   const box = document.createElement('div');
@@ -350,6 +437,7 @@ function playMove(word, who) {
 }
 
 function playerPlays(word) {
+  if (currentDaily) markDailyPlayed(currentDailyDay);     // the daily word counts as used once the player has moved
   setMessage('');
   stopClock();
   playMove(word, 'you');
@@ -392,6 +480,7 @@ function computerStuck() {
   if (!higher) { endGame(true, stuckMessage); return; }
 
   setStatus(stuckMessage);
+  levelsBeaten.push(level());
   celebrateOrCommiserate(true);                       // recorded at this level; the game itself carries on
   askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
@@ -444,23 +533,32 @@ function giveUp() {
   endGame(false, couldHavePlayed(current, used));
 }
 
+/** The first game after the page loads: today's daily word, unless it has already been played today. */
+function startFirstGame() {
+  newGame(!goesFirst() && lastDailyPlayed() !== dailyNumber());
+}
+
 // ---------- Wiring ----------
 
 $('form').addEventListener('submit', submitWord);
 $('giveup').addEventListener('click', giveUp);
-$('newgame').addEventListener('click', newGame);
+$('newgame').addEventListener('click', () => newGame());
 $('timelimit').addEventListener('input', showTimeLimit);
 $('level').addEventListener('input', showLevel);
 // Switching who goes first restarts the game if nobody has played yet; otherwise it applies to the next new game.
 for (const radio of document.querySelectorAll('input[name=first]')) {
-  radio.addEventListener('change', () => { if (used.length <= 1 && !computerThinking) newGame(); });
+  radio.addEventListener('change', () => { if (used.length <= 1 && !computerThinking) newGame(currentDaily !== null); });
 }
 showTimeLimit();
 showLevel();
 $('resetstats').addEventListener('click', resetRecord);
+$('sharerecord').addEventListener('click', shareRecord);
+for (const radio of document.querySelectorAll('input[name=recordview]')) radio.addEventListener('change', renderRecord);
+// Open the record on the daily tab if there are daily games, otherwise on the other games.
+document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w + totalFor(record.daily).l ? 'daily' : 'other'}]`).checked = true;
 $('sharebtn').addEventListener('click', shareResult);
 $('sharewords').addEventListener('change', updateSharePreview);
 renderRecord();
 // On small screens start with the rules folded away so the game is on screen.
 if (window.matchMedia('(max-width: 600px)').matches) $('rules').open = false;
-newGame();
+startFirstGame();

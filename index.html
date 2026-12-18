@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4efe4">
 <title>Word Chain</title>
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <main>
@@ -63,8 +63,16 @@
 
   <details class="card record" id="record" open>
     <summary>Your record</summary>
+    <div class="segmented" role="radiogroup" aria-label="Which games to show">
+      <label><input type="radio" name="recordview" value="daily"><span>Daily word</span></label>
+      <label><input type="radio" name="recordview" value="other" checked><span>Other games</span></label>
+    </div>
     <div class="record-rows" id="recordrows"></div>
-    <button class="alt small" id="resetstats" type="button">Reset record</button>
+    <div class="record-actions">
+      <button class="alt small" id="sharerecord" type="button">Share record</button>
+      <button class="alt small" id="resetstats" type="button">Reset record</button>
+    </div>
+    <pre class="share-preview" id="recordsharetext" hidden></pre>
   </details>
 
   <details class="card rules" id="rules" open>
@@ -81,15 +89,16 @@
 </main>
 
 <!-- word data -->
-<script src="data/esdb.js?v=24"></script>
-<script src="data/common.js?v=24"></script>
-<script src="data/proper.js?v=24"></script>
+<script src="data/esdb.js?v=31"></script>
+<script src="data/common.js?v=31"></script>
+<script src="data/proper.js?v=31"></script>
 <!-- game code (order matters) -->
-<script src="js/dictionary.js?v=24"></script>
-<script src="js/stems.js?v=24"></script>
-<script src="js/rules.js?v=24"></script>
-<script src="js/hints.js?v=24"></script>
-<script src="js/ai.js?v=24"></script>
-<script src="js/game.js?v=24"></script>
+<script src="js/dictionary.js?v=31"></script>
+<script src="js/stems.js?v=31"></script>
+<script src="js/rules.js?v=31"></script>
+<script src="js/hints.js?v=31"></script>
+<script src="js/daily.js?v=31"></script>
+<script src="js/ai.js?v=31"></script>
+<script src="js/game.js?v=31"></script>
 </body>
 </html>
