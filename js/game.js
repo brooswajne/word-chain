@@ -118,29 +118,45 @@ function startClock() {
 
 // ---------- Game flow ----------
 
-// Starting words: 3-letter words in the Easy pool that give the player room to play (worked out once).
-let starterPool = null;
+// Starting words: familiar 3-letter words that give the player room to play. Easy opens from the Easy list; the other
+// levels open from a list drawn from the Hard dictionary but limited to familiar words (never obscure ones), whatever
+// the level, so harder levels don't open with odd words. Worked out once per pool.
+const starterPools = {};
 const recentStarters = [];
 const MIN_STARTER_MOVES = 3;          // enough moves of its own...
 const MIN_FOLLOW_UP_MOVES = 5;        // ...or, with only 1-2 moves, enough moves between the words they lead to
-const NO_REPEAT_GAMES = 15;          // don't reuse a starter within this many games
+const MAX_STARTER_RANK = 8000;        // Medium/Hard/Impossible starters must be at least this familiar (frequency rank)
+const NO_REPEAT_GAMES = 15;           // don't reuse a starter within this many games
 
-function isGoodStarter(word) {
+// Real words that make poor openers at every level: crude words, names, foreign words, Greek letters, abbreviations.
+const ODD_STARTERS = new Set(
+  ('mas ted cor pas sol dis kay ana sic dee hoc rem rex ben joe sim chi phi tit cum bot huh goo sis nil tor ole eff ' +
+   'heh tau tao quo lex roc pow poe moi ish taj raj jin yin aha ooh nee dag dun mot hob ait aga rho doh fro koi wiz ' +
+   'qua nix vim yum lux yep hep sax tho ifs fab').split(' '));
+
+function isGoodStarter(word, vocab) {
   if (word.length !== 3 || NOT_STARTERS.has(word)) return false;
-  const moves = legalMoves(word, [word], VOCAB.easy);
+  const moves = legalMoves(word, [word], vocab);
   if (moves.length >= MIN_STARTER_MOVES) return true;
   if (!moves.length) return false;
   const followUps = new Set();
-  for (const move of moves) for (const next of legalMoves(move, [word, move], VOCAB.easy)) followUps.add(next);
+  for (const move of moves) for (const next of legalMoves(move, [word, move], vocab)) followUps.add(next);
   return followUps.size >= MIN_FOLLOW_UP_MOVES;
 }
 
-function chooseStarter() {
-  if (!starterPool) {
-    starterPool = [...VOCAB.easy].filter(isGoodStarter);
-  }
-  const fresh = starterPool.filter(w => !recentStarters.includes(w));
-  const word = fresh[Math.floor(Math.random() * fresh.length)];
+function buildStarterPool(levelId) {
+  if (levelId === 'easy') return [...VOCAB.easy].filter(word => !ODD_STARTERS.has(word) && isGoodStarter(word, VOCAB.easy));
+  return [...VOCAB.hard].filter(word =>
+    !ODD_STARTERS.has(word) && commonness(word) <= MAX_STARTER_RANK && isGoodStarter(word, VOCAB.hard));
+}
+
+function chooseStarter(levelId) {
+  const key = levelId === 'easy' ? 'easy' : 'other';
+  if (!starterPools[key]) starterPools[key] = buildStarterPool(levelId);
+  const pool = starterPools[key];
+  const fresh = pool.filter(w => !recentStarters.includes(w));
+  const choices = fresh.length ? fresh : pool;
+  const word = choices[Math.floor(Math.random() * choices.length)];
   recentStarters.push(word);
   if (recentStarters.length > NO_REPEAT_GAMES) recentStarters.shift();
   return word;
@@ -148,7 +164,7 @@ function chooseStarter() {
 
 function newGame() {
   const playerOpens = goesFirst();
-  current = playerOpens ? '' : chooseStarter();
+  current = playerOpens ? '' : chooseStarter(level());
   used = playerOpens ? [] : [current];
   gameOver = false;
   computerThinking = false;
