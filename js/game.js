@@ -116,16 +116,26 @@ function startClock() {
 
 // ---------- Game flow ----------
 
-// Starting words: every 3-letter word in the Easy pool with a few moves available (worked out once).
+// Starting words: 3-letter words in the Easy pool that give the player room to play (worked out once).
 let starterPool = null;
 const recentStarters = [];
-const MIN_STARTER_MOVES = 4;
+const MIN_STARTER_MOVES = 3;          // enough moves of its own...
+const MIN_FOLLOW_UP_MOVES = 5;        // ...or, with only 1-2 moves, enough moves between the words they lead to
 const NO_REPEAT_GAMES = 15;          // don't reuse a starter within this many games
+
+function isGoodStarter(word) {
+  if (word.length !== 3 || NOT_STARTERS.has(word)) return false;
+  const moves = legalMoves(word, [word], VOCAB.easy);
+  if (moves.length >= MIN_STARTER_MOVES) return true;
+  if (!moves.length) return false;
+  const followUps = new Set();
+  for (const move of moves) for (const next of legalMoves(move, [word, move], VOCAB.easy)) followUps.add(next);
+  return followUps.size >= MIN_FOLLOW_UP_MOVES;
+}
 
 function chooseStarter() {
   if (!starterPool) {
-    starterPool = [...VOCAB.easy].filter(w =>
-      w.length === 3 && !NOT_STARTERS.has(w) && legalMoves(w, [w], VOCAB.easy).length >= MIN_STARTER_MOVES);
+    starterPool = [...VOCAB.easy].filter(isGoodStarter);
   }
   const fresh = starterPool.filter(w => !recentStarters.includes(w));
   const word = fresh[Math.floor(Math.random() * fresh.length)];
