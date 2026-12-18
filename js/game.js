@@ -16,6 +16,7 @@ let used;                          // every word played so far
 let gameOver = false;
 let computerThinking = false;      // true while it's not the player's turn
 // The difficulty slider holds an index into LEVELS.
+const goesFirst = () => document.querySelector('input[name=first]:checked').value === 'me';
 const level = () => LEVELS[+$('level').value].id;
 const LEVEL_HINTS = {
   easy:   'Plays everyday words and rarely sets traps.',
@@ -36,14 +37,15 @@ function setLevel(id) {
 
 function setCurrentWord() {
   const box = $('word');
-  box.replaceChildren(...[...current].map(letter => {
+  const shown = current || '???';                      // three blank tiles while the player is choosing the opening word
+  box.replaceChildren(...[...shown].map(letter => {
     const tile = document.createElement('span');
-    tile.className = 'tile';
+    tile.className = current ? 'tile' : 'tile blank';
     tile.textContent = letter;
     return tile;
   }));
-  box.style.setProperty('--n', current.length);
-  box.setAttribute('aria-label', current);
+  box.style.setProperty('--n', shown.length);
+  box.setAttribute('aria-label', current || 'no word yet');
 }
 function setStatus(text) { $('turn').textContent = text; }
 function setMessage(text) { $('msg').textContent = text; }
@@ -145,20 +147,23 @@ function chooseStarter() {
 }
 
 function newGame() {
-  current = chooseStarter();
-  used = [current];
+  const playerOpens = goesFirst();
+  current = playerOpens ? '' : chooseStarter();
+  used = playerOpens ? [] : [current];
   gameOver = false;
   computerThinking = false;
 
   $('history').innerHTML = '';
-  addToHistory(current, 'cpu');
+  if (!playerOpens) addToHistory(current, 'cpu');
   $('result').textContent = '';
   setMessage('');
   setCurrentWord();
-  setStatus('The computer starts with this word. Your move!');
+  stopClock();
+  $('input').placeholder = playerOpens ? 'any 3-letter word' : 'your word';
+  setStatus(playerOpens ? 'You go first: type any 3-letter word to start.' : 'The computer starts with this word. Your move!');
   setPlayerControls(true);
   $('input').focus();
-  startClock();
+  if (!playerOpens) startClock();               // the timer only runs once there is a word to answer
 }
 
 function endGame(playerWon, reason) {
@@ -235,6 +240,13 @@ function submitWord(event) {
   if (gameOver || computerThinking) return;
 
   const word = $('input').value.trim().toLowerCase();
+  if (!used.length) {                                   // opening word chosen by the player
+    const problem = whyBadOpening(word);
+    if (problem) { setMessage(problem); return; }
+    $('input').placeholder = 'your word';
+    playerPlays(word);
+    return;
+  }
   const problem = whyIllegal(current, word, used);
   if (problem) { setMessage(problem); return; }
 
@@ -247,8 +259,18 @@ function submitWord(event) {
     makeButton('Pick another', () => { setMessage(''); $('input').select(); $('input').focus(); }, true));
 }
 
+/** Why `word` can't open the game, or null if it can: any allowed 3-letter word. */
+function whyBadOpening(word) {
+  if (!/^[a-z]+$/.test(word)) return 'Letters only, please.';
+  if (word.length !== 3) return 'Start with a 3-letter word.';
+  if (BANNED.has(word)) return `"${word}" isn't allowed (a name, place, brand or abbreviation).`;
+  if (!ALL.has(word)) return `"${word}" isn't in my dictionary.`;
+  return null;
+}
+
 function giveUp() {
   if (gameOver || computerThinking) return;
+  if (!used.length) { setMessage('Type any 3-letter word to get things started.'); return; }
   endGame(false, couldHavePlayed(current, used));
 }
 
@@ -259,6 +281,10 @@ $('giveup').addEventListener('click', giveUp);
 $('newgame').addEventListener('click', newGame);
 $('timelimit').addEventListener('input', showTimeLimit);
 $('level').addEventListener('input', showLevel);
+// Switching who goes first restarts the game if nobody has played yet; otherwise it applies to the next new game.
+for (const radio of document.querySelectorAll('input[name=first]')) {
+  radio.addEventListener('change', () => { if (used.length <= 1 && !computerThinking) newGame(); });
+}
 showTimeLimit();
 showLevel();
 // On small screens start with the rules folded away so the game is on screen.

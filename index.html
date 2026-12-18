@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4efe4">
 <title>Word Chain</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <main>
@@ -41,6 +41,14 @@
       <p class="hint" id="levelhint"></p>
     </div>
     <div>
+      <div class="setting-head"><span id="firstlabel">Who goes first</span></div>
+      <div class="segmented" role="radiogroup" aria-labelledby="firstlabel">
+        <label><input type="radio" name="first" value="computer" checked><span>Computer</span></label>
+        <label><input type="radio" name="first" value="me"><span>Me</span></label>
+      </div>
+      <p class="hint">If you go first, you pick any 3-letter word to start.</p>
+    </div>
+    <div>
       <div class="setting-head"><label for="timelimit">Turn timer</label><span class="pill" id="limitlabel">No timer</span></div>
       <input type="range" id="timelimit" min="0" max="18" step="1" value="0">
     </div>
@@ -60,15 +68,15 @@
 </main>
 
 <!-- word data -->
-<script src="data/esdb.js?v=8"></script>
-<script src="data/common.js?v=8"></script>
-<script src="data/proper.js?v=8"></script>
+<script src="data/esdb.js?v=9"></script>
+<script src="data/common.js?v=9"></script>
+<script src="data/proper.js?v=9"></script>
 <!-- game code (order matters) -->
-<script src="js/dictionary.js?v=8"></script>
-<script src="js/stems.js?v=8"></script>
-<script src="js/rules.js?v=8"></script>
-<script src="js/hints.js?v=8"></script>
-<script src="js/ai.js?v=8"></script>
-<script src="js/game.js?v=8"></script>
+<script src="js/dictionary.js?v=9"></script>
+<script src="js/stems.js?v=9"></script>
+<script src="js/rules.js?v=9"></script>
+<script src="js/hints.js?v=9"></script>
+<script src="js/ai.js?v=9"></script>
+<script src="js/game.js?v=9"></script>
 </body>
 </html>

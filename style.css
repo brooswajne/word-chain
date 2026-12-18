@@ -79,6 +79,13 @@ input[type=range] {
 .ticks span:nth-child(4) { text-align: right; }
 .hint { margin: 6px 0 0; font-size: 13px; color: var(--mut); min-height: 18px; }
 
+.segmented { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; }
+.segmented label { position: relative; }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented span { display: block; text-align: center; padding: 10px 8px; min-height: 44px; }
+.segmented input:checked + span { background: var(--you-soft); color: var(--you); font-weight: bold; }
+.segmented input:focus-visible + span { outline: 2px solid var(--you); outline-offset: -4px; }
+
 /* ---- the game ---- */
 .board { text-align: center; padding-top: 18px; }
 .word {
@@ -89,6 +96,7 @@ input[type=range] {
   display: flex; justify-content: center; align-items: center; flex-wrap: nowrap; gap: var(--gap);
   min-height: 72px;
 }
+.tile.blank { opacity: .3; }
 .tile {
   --w: min(var(--max), calc((100cqw - (var(--n) - 1) * var(--gap)) / var(--n)));
   flex: none;
