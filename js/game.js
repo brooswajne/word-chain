@@ -115,7 +115,7 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout');
+      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout', level());
     }
   };
   tick();
@@ -247,7 +247,10 @@ function newGame(daily = false) {
 }
 
 /** `ending`, only set on a loss, is 'trapped' | 'gaveup' | 'timeout': how the game ended, for the share text. */
-function endGame(playerWon, reason, ending = null) {
+// `atLevel` is the difficulty actually in force for this result, captured at the moment it happened - not read
+// live from the slider here, since the player (or a "keep playing" step) may since have moved on to another one,
+// and a loss can land a few seconds after the move that caused it (see the stuck-reveal delay in computerTurn).
+function endGame(playerWon, reason, ending = null, atLevel = level()) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
   clearTimeout(revealTimer);
@@ -255,19 +258,19 @@ function endGame(playerWon, reason, ending = null) {
   stopClock();
   setPlayerControls(false);
   setStatus(reason);
-  if (ending === 'trapped') sadShake();
-  celebrateOrCommiserate(playerWon, ending);
+  if (!playerWon) sadShake();
+  celebrateOrCommiserate(playerWon, ending, atLevel);
 }
 
 /** Show the result banner, add it to the record, and offer to share it. */
-function celebrateOrCommiserate(playerWon, ending) {
+function celebrateOrCommiserate(playerWon, ending, atLevel = level()) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
   // The streak only reflects the FIRST result of today's daily game: a later "keep playing" win doesn't add to it.
-  if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay, ending, level());
-  recordResult(playerWon);
-  if (playerWon && level() === 'expert') beatImpossible();
-  showShare(playerWon, ending);
+  if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay, ending, atLevel);
+  recordResult(playerWon, atLevel);
+  if (playerWon && atLevel === 'expert') beatImpossible();
+  showShare(playerWon, ending, atLevel);
 }
 
 // ---------- Easter egg: beating Impossible ----------
@@ -366,8 +369,8 @@ function saveRecord() {
   try { localStorage.setItem(STATS_KEY, JSON.stringify(record)); } catch (e) { /* private mode: keep in memory only */ }
 }
 
-function recordResult(playerWon) {
-  record[currentDaily ? 'daily' : 'other'][level()][playerWon ? 'w' : 'l']++;
+function recordResult(playerWon, atLevel) {
+  record[currentDaily ? 'daily' : 'other'][atLevel][playerWon ? 'w' : 'l']++;
   saveRecord();
   renderRecord();
 }
@@ -438,11 +441,11 @@ function showTrophy() {
 const SHARE_URL = 'https://wibolton.github.io/word-chain/';
 let lastResult = null;                              // { playerWon, levelName } for the game that just ended
 
-function showShare(playerWon, ending) {
+function showShare(playerWon, ending, atLevel = level()) {
   lastResult = {
-    playerWon, levelName: levelName(level()), daily: currentDaily, turnLimit: turnLimitUsed, ending,
+    playerWon, levelName: levelName(atLevel), daily: currentDaily, turnLimit: turnLimitUsed, ending,
     // lower levels already beaten earlier in this same game, so a share doesn't pretend it started at the final level
-    beaten: [...new Set(levelsBeaten)].filter(id => id !== level()).map(levelName),
+    beaten: [...new Set(levelsBeaten)].filter(id => id !== atLevel).map(levelName),
   };
   $('share').hidden = false;
   updateSharePreview();
@@ -549,7 +552,7 @@ function playerPlays(word) {
   stopClock();
   playMove(word, 'you');
   if (!legalMoves(current, used).length) {
-    endGame(true, `Nothing can follow "${current}". The computer is stuck!`);
+    endGame(true, `Nothing can follow "${current}". The computer is stuck!`, null, level());
     return;
   }
   computerTurn();
@@ -563,11 +566,14 @@ function computerTurn() {
     const moves = computerMoves(current, used, level());
     if (!moves.length) { computerStuck(); return; }
 
-    playMove(pickMove(moves, used, level()), 'cpu');
+    const atLevel = level();                         // the difficulty this move was actually played at
+    playMove(pickMove(moves, used, atLevel), 'cpu');
     computerThinking = false;
     if (!legalMoves(current, used).length) {
       // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
       // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
+      // The difficulty might change again in the meantime (e.g. another "keep playing" step); the loss still
+      // belongs to atLevel, the one that actually trapped the player.
       const word = current;
       setStatus('Your move!');
       setPlayerControls(true);
@@ -575,7 +581,7 @@ function computerTurn() {
       startClock();
       revealTimer = setTimeout(() => {
         revealTimer = null;
-        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped');
+        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped', atLevel);
       }, STUCK_REVEAL_MS);
       return;
     }
@@ -593,18 +599,19 @@ function computerTurn() {
  */
 function computerStuck() {
   const stuckMessage = `The computer is stuck after "${current}".`;
-  const higher = nextLevelWithMoves(current, used, level());
+  const atLevel = level();                            // the difficulty the player just beat
+  const higher = nextLevelWithMoves(current, used, atLevel);
   if (!higher) {
     // No level has a move left, Impossible included: the player has effectively beaten it, so credit that win.
-    const jumpedToImpossible = level() !== 'expert';
-    if (jumpedToImpossible) { levelsBeaten.push(level()); setLevel('expert'); }
-    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage);
+    const jumpedToImpossible = atLevel !== 'expert';
+    if (jumpedToImpossible) { levelsBeaten.push(atLevel); setLevel('expert'); }
+    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage, null, jumpedToImpossible ? 'expert' : atLevel);
     return;
   }
 
   setStatus(stuckMessage);
-  levelsBeaten.push(level());
-  celebrateOrCommiserate(true);                       // recorded at this level; the game itself carries on
+  levelsBeaten.push(atLevel);
+  celebrateOrCommiserate(true, null, atLevel);         // recorded at this level; the game itself carries on
   askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
@@ -657,7 +664,7 @@ function giveUp() {
   // If there was no genuinely clean move left, the player wasn't really choosing to give up: they were trapped,
   // the same as when the computer's move leaves no legal reply at all.
   const ending = message.startsWith('You could have played') ? 'gaveup' : 'trapped';
-  endGame(false, message, ending);
+  endGame(false, message, ending, level());
 }
 
 /** The first game after the page loads: today's daily word, unless it has already been played today. */
