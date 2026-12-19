@@ -63,14 +63,15 @@ function sadShake() {
 
 function setCurrentWord() {
   const box = $('word');
-  box.replaceChildren(...[...current].map(letter => {
+  const shown = current || '???';                      // three blank tiles while the player is choosing the opening word
+  box.replaceChildren(...[...shown].map(letter => {
     const tile = document.createElement('span');
-    tile.className = 'tile';
+    tile.className = current ? 'tile' : 'tile blank';
     tile.textContent = letter;
     return tile;
   }));
-  box.style.setProperty('--n', current.length);
-  box.setAttribute('aria-label', current);
+  box.style.setProperty('--n', shown.length);
+  box.setAttribute('aria-label', current || 'no word yet');
 }
 
 function setStatus(text) { $('turn').textContent = text; }
