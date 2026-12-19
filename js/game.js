@@ -263,6 +263,8 @@ function endGame(playerWon, reason, ending = null) {
 function celebrateOrCommiserate(playerWon, ending) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
+  // The streak only reflects the FIRST result of today's daily game: a later "keep playing" win doesn't add to it.
+  if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay);
   recordResult(playerWon);
   if (playerWon && level() === 'expert') beatImpossible();
   showShare(playerWon, ending);
@@ -271,7 +273,43 @@ function celebrateOrCommiserate(playerWon, ending) {
 // ---------- Easter egg: beating Impossible ----------
 
 const STATS_KEY = 'wordchain.record';
+const STREAK_KEY = 'wordchain.streak';
 const CONFETTI_COLOURS = ['#e27d62', '#4fae95', '#f2c14e', '#6c8ef5', '#d77fd2'];
+
+// ---------- Daily streak ----------
+// Consecutive days the FIRST daily game was won. Missing a day, or losing it, breaks the streak back to 0/1.
+let streak = loadStreak();
+
+function loadStreak() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STREAK_KEY) || '{}');
+    return { current: +saved.current || 0, longest: +saved.longest || 0, lastDay: +saved.lastDay || 0 };
+  } catch (e) { return { current: 0, longest: 0, lastDay: 0 }; }
+}
+
+function saveStreak() {
+  try { localStorage.setItem(STREAK_KEY, JSON.stringify(streak)); } catch (e) { /* private mode: keep in memory only */ }
+}
+
+function updateStreak(won, day) {
+  if (streak.lastDay === day) return;              // today's result is already recorded (shouldn't normally happen)
+  streak.current = won && streak.lastDay === day - 1 && streak.current > 0 ? streak.current + 1 : won ? 1 : 0;
+  streak.longest = Math.max(streak.longest, streak.current);
+  streak.lastDay = day;
+  saveStreak();
+  renderStreak();
+}
+
+function renderStreak() {
+  const el = $('streak');
+  if (!el) return;
+  if (!streak.current && !streak.longest) { el.hidden = true; return; }
+  el.hidden = false;
+  const days = n => n === 1 ? '1 day' : `${n} days`;
+  el.textContent = streak.current
+    ? `🔥 ${days(streak.current)} in a row` + (streak.longest > streak.current ? ` (best ${days(streak.longest)})` : '')
+    : `No current streak (best ${days(streak.longest)})`;
+}
 
 // Wins and losses per level, kept separately for the daily game and for every other game. Held in memory and saved
 // to local storage when the browser allows it.
@@ -609,6 +647,7 @@ document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w 
 $('sharebtn').addEventListener('click', shareResult);
 $('sharewords').addEventListener('change', updateSharePreview);
 renderRecord();
+renderStreak();
 // On small screens start with the rules folded away so the game is on screen.
 if (window.matchMedia('(max-width: 600px)').matches) $('rules').open = false;
 startFirstGame();

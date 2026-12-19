@@ -94,7 +94,12 @@ function stemCandidates(w, dict = COMMON_SET, loose = false) {
   if (w.endsWith('ed')) addVerbBase(w.slice(0, -2));
   if (w.endsWith('ing')) addVerbBase(w.slice(0, -3));
   if (loose) {
-    if (w.endsWith('er')) { add(w.slice(0, -2)); add(w.slice(0, -2) + 'e'); }
+    if (w.endsWith('er')) {
+      const base = w.slice(0, -2);                   // runner -> run (doubled letter stripped), baker -> bake
+      add(base);
+      add(base + 'e');
+      if (hasDoubledEnd(base)) add(base.slice(0, -1));
+    }
     if (w.endsWith('ly')) add(w.slice(0, -2));
   }
   return out;

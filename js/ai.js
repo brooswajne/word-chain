@@ -2,10 +2,12 @@
 /* The computer player. */
 
 /** Moves the computer may make at `level`: it avoids anything that even looks like a stem clash, if it can. */
+/**
+ * The computer never plays a word that even loosely shares a stem with one already used, unlike the player, who
+ * may (with a warning). If that leaves no move, the computer is simply stuck: see computerStuck in game.js.
+ */
 function computerMoves(current, used, level) {
-  const vocab = VOCAB[level];
-  const careful = legalMoves(current, used, vocab, true);
-  return careful.length ? careful : legalMoves(current, used, vocab);
+  return legalMoves(current, used, VOCAB[level], true);
 }
 
 const EASY_MIN_REPLIES = 8;      // Easy avoids moves that leave the player this many replies or fewer

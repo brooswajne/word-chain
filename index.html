@@ -5,11 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4efe4">
 <title>Word Chain</title>
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <main>
-  <h1>Word Chain <span id="trophy" class="trophy" hidden></span></h1>
+  <div class="masthead">
+    <h1>Word Chain <span id="trophy" class="trophy" hidden></span></h1>
+    <a class="coffee" href="https://www.buymeacoffee.com/willjesuis" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee">
+      <span aria-hidden="true">&#9749;</span>
+      <span class="coffee-text">Buy me a coffee</span>
+    </a>
+  </div>
   <p class="sub">Add a letter or change a letter. Last one standing wins.</p>
 
   <section class="card board">
@@ -63,6 +69,7 @@
 
   <details class="card record" id="record" open>
     <summary>Your record</summary>
+    <p class="streak" id="streak" hidden></p>
     <div class="segmented" role="radiogroup" aria-label="Which games to show">
       <label><input type="radio" name="recordview" value="daily"><span>Daily word</span></label>
       <label><input type="radio" name="recordview" value="all" checked><span>All games</span></label>
@@ -90,18 +97,20 @@
 
 </main>
 
+
+
 <!-- word data -->
-<script src="data/esdb.js?v=40"></script>
-<script src="data/common.js?v=40"></script>
-<script src="data/proper.js?v=40"></script>
+<script src="data/esdb.js?v=46"></script>
+<script src="data/common.js?v=46"></script>
+<script src="data/proper.js?v=46"></script>
 <!-- game code (order matters) -->
-<script src="js/dictionary.js?v=40"></script>
-<script src="js/stems.js?v=40"></script>
-<script src="js/rules.js?v=40"></script>
-<script src="js/hints.js?v=40"></script>
-<script src="js/daily.js?v=40"></script>
-<script src="js/ai.js?v=40"></script>
-<script src="js/game.js?v=40"></script>
+<script src="js/dictionary.js?v=46"></script>
+<script src="js/stems.js?v=46"></script>
+<script src="js/rules.js?v=46"></script>
+<script src="js/hints.js?v=46"></script>
+<script src="js/daily.js?v=46"></script>
+<script src="js/ai.js?v=46"></script>
+<script src="js/game.js?v=46"></script>
 <script data-goatcounter="https://wordchain.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
