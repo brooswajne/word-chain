@@ -1,8 +1,9 @@
 'use strict';
-/* Fun stats shared by both modes: rarest word, longest word, best average word-rareness in a game.
- * Only the personal best of each is kept, not a history, and it's the same record whichever mode you play. */
+/* Fun stats: rarest word, longest word, best average word-rareness in a game. Only the personal best of each
+ * is kept, not a history, and each mode keeps its own: the page sets window.FUNSTATS_NAMESPACE before this
+ * script loads, so solo and vs-computer don't share one record. */
 
-const FUNSTATS_KEY = 'wordchain.funstats';
+const FUNSTATS_KEY = 'wordchain.funstats.' + (window.FUNSTATS_NAMESPACE || 'shared');
 
 // Beyond the common-words frequency list, grade obscurity by how widely-established the word is
 // (its ESDB size tier: 0 = recognised everywhere, higher = only in ever-broader word lists), so a

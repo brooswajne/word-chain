@@ -356,7 +356,7 @@ function endGame(reason, ending) {
   if (isBestWord) subParts.push('New longest word!');
   if (isBestChain) subParts.push(`Longest chain yet: ${score}`);
   setHeadline(main, subParts.join(' · '));
-  if (ending === 'trapped') sadShake();
+  sadShake();   // every solo game ends this way - there's no win state to celebrate instead
   if (playerRarenesses.length) {
     const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
     noteGameAvgRareness(avg);
