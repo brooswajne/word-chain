@@ -102,7 +102,6 @@ function askInMessageLine(text, ...buttons) {
 
 let timerId = null;
 let levelsBeaten = [];                             // levels the player has already beaten in this game (via "Keep playing")
-let playerRarenesses = [];                         // rareness score of each word the player has played this game
 let turnLimitUsed = 0;                             // the turn limit (seconds) on the player's latest turn
 
 const timeLimitSeconds = () => (+$('timelimit').value || 0) * TIMER_STEP_SECONDS;   // 0 = off
@@ -255,7 +254,6 @@ function newGame(daily = false) {
   stopClock();
   turnLimitUsed = 0;
   levelsBeaten = [];
-  playerRarenesses = [];
   $('input').placeholder = playerOpens ? 'any 3-letter word' : 'your word';
   setStatus(playerOpens ? 'You go first: type any 3-letter word to start.'
     : currentDaily ? `Today's word: the same start for everyone. Your move!`
@@ -278,10 +276,6 @@ function endGame(playerWon, reason, ending = null, atLevel = level(), alsoBeaten
   setPlayerControls(false);
   setStatus(reason);
   if (!playerWon) sadShake();
-  if (playerRarenesses.length) {
-    const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
-    noteGameAvgRareness(avg);
-  }
   celebrateOrCommiserate(playerWon, ending, atLevel, alsoBeaten);
 }
 
@@ -595,7 +589,6 @@ function playerPlays(word) {
   playMove(word, 'you');
   $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
   const wordRareness = noteWordPlayed(word);
-  playerRarenesses.push(wordRareness);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
   if (!legalMoves(current, used).length) {
     activeLevel = level();
@@ -724,6 +717,8 @@ function whyBadOpening(word) {
   if (word.length !== 3) return 'Start with a 3-letter word.';
   if (BANNED.has(word)) return `"${word}" isn't allowed (a name, place, brand or abbreviation).`;
   if (!ALL.has(word)) return `"${word}" isn't in my dictionary.`;
+  // A few obscure words have no reply at any level, which would be an instant Impossible win.
+  if (!computerMoves(word, [word], 'expert').length) return `The computer can't answer "${word}" at any level. Pick another word.`;
   return null;
 }
 

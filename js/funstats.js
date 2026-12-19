@@ -1,5 +1,5 @@
 'use strict';
-/* Fun stats: rarest word, longest word, best average word-rareness in a game. Only the personal best of each
+/* Fun stats: rarest word and longest word. Only the personal best of each
  * is kept, not a history, and each mode keeps its own: the page sets window.FUNSTATS_NAMESPACE before this
  * script loads, so solo and vs-computer don't share one record. */
 
@@ -36,7 +36,7 @@ function isWowWorthy(word) {
   return word.length >= MIN_RAREST_WORD_LENGTH && !VOCAB.hard.has(word) && rareness(word) > WOW_MIN_RARENESS;
 }
 
-function emptyFunStats() { return { rarestWord: null, longestWord: null, bestAvgRareness: null }; }
+function emptyFunStats() { return { rarestWord: null, longestWord: null }; }
 let funStats = emptyFunStats();
 
 function loadFunStats() {
@@ -65,16 +65,6 @@ function noteWordPlayed(word) {
   if (!funStats.longestWord || word.length > funStats.longestWord.length) { funStats.longestWord = { word, length: word.length }; changed = true; }
   if (changed) saveFunStats();
   return r;
-}
-
-/** Call once per finished game with the average rareness of the player's own words that round. */
-function noteGameAvgRareness(avg) {
-  if (funStats.bestAvgRareness === null || avg > funStats.bestAvgRareness) {
-    funStats.bestAvgRareness = avg;
-    saveFunStats();
-    return true;
-  }
-  return false;
 }
 
 function funStatsLines() {

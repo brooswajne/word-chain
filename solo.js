@@ -11,7 +11,6 @@ let used;
 let gameOver = false;
 let gameTouched = false;               // true once the player has played a word this game (incl. their own opener)
 let lastResult = null;                 // set when a game ends, read by the share text
-let playerRarenesses = [];             // rareness score of each word played this game
 let longestWord = '';                  // the longest word played so far this game - the main goal
 let startingBestChain = 0;             // this game's book's longest chain, as of when the game began
 let startingBestWordLen = 0;           // ...and its longest word's length, as of when the game began
@@ -351,8 +350,7 @@ function bookLine(book) {
   const avg = (book.totalWords / book.games).toFixed(1);
   const avgWordLen = (book.totalLongestWordLen / book.games).toFixed(1);
   const word = book.bestWord ? `"${book.bestWord}" (${book.bestWord.length} letters)` : '—';
-  const rarest = funStats.rarestWord ? `"${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : '—';
-  return `Longest word: ${word} · longest chain ${book.bestChain} · rarest word ${rarest} · ${book.games} game${book.games === 1 ? '' : 's'} played · avg chain ${avg} · avg longest word ${avgWordLen} letters`;
+  return `Longest word: ${word} · longest chain ${book.bestChain} · ${book.games} game${book.games === 1 ? '' : 's'} played · avg chain ${avg} · avg longest word ${avgWordLen} letters`;
 }
 
 function statRow(label, value) {
@@ -375,7 +373,7 @@ function renderRecord() {
     const avg = (book.totalWords / book.games).toFixed(1);
     const avgWordLen = (book.totalLongestWordLen / book.games).toFixed(1);
     const word = book.bestWord ? `"${book.bestWord}" (${book.bestWord.length} letters)` : '—';
-    // Rarest word is shared with vs-computer mode, not split by Daily word / All games like the rest.
+    // Rarest word isn't split by Daily word / All games like the rest.
     const rarest = funStats.rarestWord ? `"${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : '—';
     $('recordrows').replaceChildren(
       statRow('Longest word', word),
@@ -394,6 +392,7 @@ function resetRecord() {
   saveRecord();
   resetFunStats();
   renderRecord();
+  showTrophy();
   updateScoreLine();
 }
 
@@ -414,7 +413,6 @@ function newGame(daily = false) {
   gameOver = false;
   gameTouched = false;
   lastResult = null;
-  playerRarenesses = [];
   longestWord = '';
   reachedMilestone = false;
   $('dailycta').hidden = true;
@@ -431,13 +429,14 @@ function newGame(daily = false) {
   updateScoreLine();
   setCurrentWord();
   $('input').placeholder = playerPicks ? 'any 3-letter word' : 'your word';
-  setStatus(playerPicks ? 'Pick any 3-letter word to start.' : currentDaily ? `Today's word: the same start for everyone.` : '');
+  setStatus(playerPicks ? 'Pick any 3-letter word to start.' : currentDaily ? `Today's word: the same start for everyone. Your move!` : 'Your move!');
   setPlayerControls(true);
   $('input').focus();
   if (!playerPicks) startClock();         // the timer only runs once there is a word to answer
 }
 
 function endGame(reason, ending) {
+  if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
   stopClock();
   clearTimeout(revealTimer);
@@ -458,10 +457,6 @@ function endGame(reason, ending) {
   if (isBestChain) subParts.push(`Longest chain yet: ${score}`);
   setHeadline(main, subParts.join(' · '));
   sadShake();   // every solo game ends this way - there's no win state to celebrate instead
-  if (playerRarenesses.length) {
-    const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
-    noteGameAvgRareness(avg);
-  }
   updateScoreLine();
   showShare(score, ending, isBestWord);
 }
@@ -482,7 +477,6 @@ function playWord(word) {
   $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
   liveUpdateBestWord(word);
   const wordRareness = noteWordPlayed(word);
-  playerRarenesses.push(wordRareness);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
   if (isStuck(current, used)) {
     // Don't reveal it the instant it happens: let the board sit live for a beat, as if a move might still turn up.
@@ -539,14 +533,13 @@ function submitWord(event) {
 function giveUp() {
   if (gameOver) return;
   if (!used.length) { setMessage('Type any 3-letter word to get things started.'); return; }
-  if (currentDaily) markDailyPlayed(currentDailyDay);
   const message = couldHavePlayed(current, used);
   const ending = message.startsWith('You could have played') ? 'gaveup' : 'trapped';
   endGame(message, ending);
 }
 
 // ---------- Sharing ----------
-const LOSS_ICON = { trapped: '🧱', gaveup: '🏳️' };
+const LOSS_ICON = { trapped: '🧱', gaveup: '🏳️', timeout: '⏰' };
 
 function showShare(score, ending, isBestWord) {
   lastResult = { score, ending, isBestWord, longestWord, daily: currentDaily };
@@ -570,7 +563,8 @@ function buildShareText(includeWords) {
 }
 
 function buildRecordShareText() {
-  const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`, streakLine()];
+  const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`,
+    funStats.rarestWord ? `Rarest word: "${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : null, streakLine()];
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.filter(line => line !== null).join('\n');
 }
@@ -625,6 +619,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 loadRecord();
+// Open the record on the daily tab if there are daily games, otherwise on all games.
+document.querySelector(`input[name="recordview"][value="${record.daily.games ? 'daily' : 'all'}"]`).checked = true;
 renderRecord();
 renderStreak();
 showTrophy();
