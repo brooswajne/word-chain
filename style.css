@@ -1,4 +1,11 @@
 /* Word Chain: mobile-first styles. */
+
+/* A soft crossfade when swapping between Vs computer and Solo, instead of a hard page-reload jump.
+   Unsupported browsers just get the ordinary instant navigation. */
+@view-transition {
+  navigation: auto;
+}
+
 :root {
   --bg: #f4efe4;
   --card: #fffdf8;
@@ -144,7 +151,9 @@ button:disabled { opacity: .45; cursor: default; }
 #go { min-width: 84px; }
 
 .msg { min-height: 24px; margin: 10px 0 2px; color: var(--cpu); font-size: 15px; text-align: left; }
-.inline-btn { min-height: 40px; padding: 6px 14px; font-size: 15px; margin: 6px 6px 0 0; }
+.msg-text:not(:empty) { margin-bottom: 8px; }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inline-btn { min-height: 40px; padding: 6px 14px; font-size: 15px; margin: 0; }
 
 .actions { display: flex; gap: 10px; margin-top: 8px; }
 .actions button { flex: 1; }
@@ -232,3 +241,20 @@ button.small { min-height: 36px; padding: 4px 14px; font-size: 14px; }
 .coffee:hover { transform: scale(1.05); box-shadow: 0 3px 12px rgba(0, 0, 0, .2); }
 .coffee span:first-child { font-size: 1.1rem; }
 @media (max-width: 420px) { .coffee-text { display: none; } .coffee { padding: 8px; } }
+
+.mode-switch { display: inline-flex; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px 0 2px; }
+.mode-switch a { padding: 8px 16px; color: var(--mut); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+.mode-switch a.active { background: var(--you-soft); color: var(--you); }
+
+.daily-cta { text-align: center; color: var(--mut); font-size: 0.9rem; margin: 10px 0 0; }
+.daily-cta a { color: var(--you); font-weight: 600; text-decoration: none; }
+.daily-cta a:hover { text-decoration: underline; }
+
+.wow-badge {
+  display: block; text-align: center; min-height: 0; margin: 0;
+  font-weight: 700; font-size: 15px; color: var(--you);
+  opacity: 0; transform: scale(0.85); transition: opacity .2s ease, transform .2s ease;
+}
+.wow-badge.show { opacity: 1; transform: scale(1); margin: 6px 0; }
+.funstats { font-size: 14px; color: var(--mut); margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.funstats div + div { margin-top: 4px; }
