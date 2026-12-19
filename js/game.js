@@ -587,7 +587,13 @@ function computerTurn() {
 function computerStuck() {
   const stuckMessage = `The computer is stuck after "${current}".`;
   const higher = nextLevelWithMoves(current, used, level());
-  if (!higher) { endGame(true, stuckMessage); return; }
+  if (!higher) {
+    // No level has a move left, Impossible included: the player has effectively beaten it, so credit that win.
+    const jumpedToImpossible = level() !== 'expert';
+    if (jumpedToImpossible) { levelsBeaten.push(level()); setLevel('expert'); }
+    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage);
+    return;
+  }
 
   setStatus(stuckMessage);
   levelsBeaten.push(level());
