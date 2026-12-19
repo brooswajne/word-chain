@@ -77,7 +77,6 @@ function funStatsLines() {
   const lines = [];
   if (funStats.rarestWord) lines.push(`Rarest word: "${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)`);
   if (funStats.longestWord) lines.push(`Longest word: "${funStats.longestWord.word}" (${funStats.longestWord.length} letters)`);
-  if (funStats.bestAvgRareness !== null) lines.push(`Best average rareness in a game: ${funStats.bestAvgRareness}/100`);
   return lines;
 }
 

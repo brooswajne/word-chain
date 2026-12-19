@@ -21,6 +21,7 @@ let gameOver = false;
 let activeLevel;
 let computerThinking = false;      // true while it's not the player's turn
 let revealTimer = null;            // pending "you're stuck" reveal, cancelled if a new game starts
+let revealDeadline = 0;            // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
 const STUCK_REVEAL_MS = 8000;      // how long the player is left stewing before being told they're stuck (below the
                                     // shortest turn timer, 10s, so it always lands first)
 // The difficulty slider holds an index into LEVELS.
@@ -58,8 +59,11 @@ function setCurrentWord() {
 function setStatus(text) { $('turn').textContent = text; }
 function setMessage(text) { $('msg').textContent = text; $('msg').classList.remove('prompt'); }
 
+// The input stays read-only rather than disabled while it's not the player's turn: disabling it would blur it,
+// and on mobile a blurred-then-refocused field often can't reopen the keyboard, which is what left the cursor
+// stranded outside the box after every move.
 function setPlayerControls(enabled) {
-  $('input').disabled = !enabled;
+  $('input').readOnly = !enabled;
   $('go').disabled = !enabled;
   $('giveup').disabled = !enabled;
   if (enabled) $('input').value = '';
@@ -584,6 +588,7 @@ function playerPlays(word) {
   setMessage('');
   stopClock();
   playMove(word, 'you');
+  $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
   const wordRareness = noteWordPlayed(word);
   playerRarenesses.push(wordRareness);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
@@ -605,7 +610,7 @@ function computerTurn() {
 
     playMove(pickMove(moves, used, activeLevel), 'cpu');
     computerThinking = false;
-    if (!legalMoves(current, used).length) {
+    if (isStuck(current, used)) {
       // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
       // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
       const word = current;
@@ -613,6 +618,7 @@ function computerTurn() {
       setPlayerControls(true);
       $('input').focus();
       startClock();
+      revealDeadline = Date.now() + STUCK_REVEAL_MS;
       revealTimer = setTimeout(() => {
         revealTimer = null;
         endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped', activeLevel);
@@ -719,6 +725,16 @@ for (const radio of document.querySelectorAll('input[name=first]')) {
 }
 showTimeLimit();
 showLevel();
+
+// A backgrounded tab can pause setTimeout entirely; catch up the moment it's visible again, rather than
+// leaving the reveal stuck pending indefinitely.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && revealTimer !== null && Date.now() >= revealDeadline) {
+    clearTimeout(revealTimer);
+    revealTimer = null;
+    endGame(false, `You're stuck: nothing follows "${current}".`, 'trapped', activeLevel);
+  }
+});
 $('resetstats').addEventListener('click', resetRecord);
 $('sharerecord').addEventListener('click', shareRecord);
 for (const radio of document.querySelectorAll('input[name=recordview]')) radio.addEventListener('change', renderRecord);

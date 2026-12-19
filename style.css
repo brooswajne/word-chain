@@ -132,7 +132,7 @@ input[type=text], #input {
   text-transform: lowercase;
 }
 #input:focus { outline: none; border-color: var(--you); }
-#input:disabled { opacity: .6; }
+#input:disabled, #input:read-only { opacity: .6; }
 
 button {
   font: inherit; font-size: 17px;
@@ -160,6 +160,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 .result { text-align: center; font-size: 24px; font-weight: bold; margin: 12px 0 0; min-height: 0; }
 .result:not(:empty) { padding: 10px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.result-sub { font-size: 14px; font-weight: 400; color: var(--mut); margin-top: 4px; }
 
 /* ---- history ---- */
 .history-title { margin: 18px 2px 6px; font-size: 13px; color: var(--mut); text-transform: uppercase; letter-spacing: 1px; }
