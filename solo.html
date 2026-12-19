@@ -12,7 +12,6 @@
   .solo-score .sub { font-size: 1rem; font-weight: 400; color: var(--mut); display: block; }
   .chain-sub { font-size: 13px; color: var(--mut); text-align: center; margin-top: 2px; }
   .chain-sub + .turn { margin-top: 2px; }
-  .chip.milestone { outline: 2px solid var(--you); outline-offset: -2px; }
   .stat-row { display: flex; justify-content: space-between; align-items: center; font-size: 15px; padding: 3px 0; }
   .stat-row span:last-child { color: var(--mut); font-variant-numeric: tabular-nums; }
 </style>
@@ -20,7 +19,7 @@
 <body>
 <main>
   <div class="masthead">
-    <h1>Word Chain</h1>
+    <h1>Word Chain <span id="trophy" class="trophy" hidden></span></h1>
     <a class="coffee" href="https://www.buymeacoffee.com/willjesuis" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee">
       <span aria-hidden="true">&#9749;</span>
       <span class="coffee-text">Buy me a coffee</span>
@@ -52,6 +51,7 @@
       <button class="alt" id="newgame" type="button">New game</button>
     </div>
     <div class="result" id="result"></div>
+    <p class="daily-cta" id="dailycta" hidden>Fancy a battle instead? <a href="index.html">Try vs mode →</a></p>
     <div class="share" id="share" hidden>
       <div class="share-row">
         <button id="sharebtn" type="button">Share result</button>
@@ -81,6 +81,7 @@
 
   <details class="card record" id="record" open>
     <summary>Your record</summary>
+    <p class="streak" id="streak" hidden></p>
     <div class="segmented" role="radiogroup" aria-label="Which games to show">
       <label><input type="radio" name="recordview" value="daily"><span>Daily word</span></label>
       <label><input type="radio" name="recordview" value="all" checked><span>All games</span></label>
@@ -103,6 +104,9 @@
       <li>If you get stuck, that's your score for the game.</li>
     </ul>
   </details>
+
+  <p class="smallprint">Small print: this page counts visits with <a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a>, a privacy-friendly counter that doesn't use cookies or follow you around other sites. Your record, settings and daily word are kept only on your own device.</p>
+
 </main>
 <script src="data/esdb.js?v=60"></script>
 <script src="data/common.js?v=60"></script>
@@ -112,7 +116,8 @@
 <script src="js/rules.js?v=60"></script>
 <script src="js/hints.js?v=61"></script>
 <script src="js/daily.js?v=60"></script>
-<script src="js/funstats.js?v=4"></script>
-<script src="solo.js?v=13"></script>
+<script>window.FUNSTATS_NAMESPACE = 'solo';</script>
+<script src="js/funstats.js?v=5"></script>
+<script src="solo.js?v=16"></script>
 </body>
 </html>

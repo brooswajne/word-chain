@@ -18,6 +18,8 @@ let startingBestWordLen = 0;           // ...and its longest word's length, as o
 let revealTimer = null;
 let revealDeadline = 0;        // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
 const STUCK_REVEAL_MS = 8000;
+const MILESTONE_LEN = 9;       // a word this long or longer gets the confetti/trophy treatment, same game or not
+let reachedMilestone = false;  // true once this game has already celebrated a milestone word (only fires once)
 
 // ---------- Turn timer ----------
 let timerId = null;
@@ -61,16 +63,53 @@ function sadShake() {
   setTimeout(() => document.querySelector('.card.board').classList.remove('sad-shake'), 700);
 }
 
+// ---------- Milestone word (confetti + trophy) ----------
+const CONFETTI_COLOURS = ['#e27d62', '#4fae95', '#f2c14e', '#6c8ef5', '#d77fd2'];
+
+function confetti() {
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  for (let i = 0; i < 70; i++) {
+    const piece = document.createElement('i');
+    piece.style.left = Math.random() * 100 + '%';
+    piece.style.background = CONFETTI_COLOURS[i % CONFETTI_COLOURS.length];
+    piece.style.setProperty('--delay', (Math.random() * 0.8).toFixed(2) + 's');
+    piece.style.setProperty('--dur', (2.2 + Math.random() * 1.6).toFixed(2) + 's');
+    piece.style.setProperty('--drift', Math.round(Math.random() * 160 - 80) + 'px');
+    box.appendChild(piece);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 4000);
+}
+
+function showTrophy() {
+  const wins = record.daily.nineLetterCount + record.other.nineLetterCount;
+  const badge = $('trophy');
+  badge.hidden = !wins;
+  badge.textContent = wins > 1 ? `🏆×${wins}` : wins ? '🏆' : '';
+  badge.title = wins ? `You have reached a ${MILESTONE_LEN}-letter word ${wins === 1 ? 'once' : wins + ' times'}.` : '';
+}
+
+/** Reaching a long word doesn't end the game, unlike beating Impossible in vs mode - play carries straight on. */
+function celebrateMilestone() {
+  const book = currentDaily ? record.daily : record.other;
+  book.nineLetterCount++;
+  saveRecord();
+  showTrophy();
+  confetti();
+}
+
 function setCurrentWord() {
   const box = $('word');
-  box.replaceChildren(...[...current].map(letter => {
+  const shown = current || '???';                      // three blank tiles while the player is choosing the opening word
+  box.replaceChildren(...[...shown].map(letter => {
     const tile = document.createElement('span');
-    tile.className = 'tile';
+    tile.className = current ? 'tile' : 'tile blank';
     tile.textContent = letter;
     return tile;
   }));
-  box.style.setProperty('--n', current.length);
-  box.setAttribute('aria-label', current);
+  box.style.setProperty('--n', shown.length);
+  box.setAttribute('aria-label', current || 'no word yet');
 }
 
 function setStatus(text) { $('turn').textContent = text; }
@@ -196,9 +235,64 @@ function markDailyPlayed(day) {
   updateStarterOption();
 }
 
+// ---------- Daily streak ----------
+// Consecutive days the daily word was played, win or lose doesn't apply here - every finished solo game counts.
+const STREAK_KEY = 'wordchain.streak.solo';
+let streak = loadStreak();
+
+function loadStreak() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STREAK_KEY) || '{}');
+    const history = {};
+    if (saved.history && typeof saved.history === 'object') {
+      for (const [day, entry] of Object.entries(saved.history)) history[+day] = entry;
+    }
+    return { current: +saved.current || 0, longest: +saved.longest || 0, lastDay: +saved.lastDay || 0, history };
+  } catch (e) { return { current: 0, longest: 0, lastDay: 0, history: {} }; }
+}
+
+function saveStreak() {
+  try { localStorage.setItem(STREAK_KEY, JSON.stringify(streak)); } catch (e) { /* private mode: keep in memory only */ }
+}
+
+/** Each digit of n as its own keycap emoji, e.g. 9 -> "9️⃣", 11 -> "1️⃣1️⃣" - the day's longest word length, at a glance. */
+function digitEmoji(n) { return [...String(n)].map(d => d + '\uFE0F\u20E3').join(''); }
+
+function updateStreak(day, wordLen) {
+  if (streak.lastDay === day) return;              // today's game is already recorded (shouldn't normally happen)
+  streak.current = streak.lastDay === day - 1 ? streak.current + 1 : 1;
+  streak.longest = Math.max(streak.longest, streak.current);
+  streak.lastDay = day;
+  streak.history[day] = digitEmoji(wordLen);
+  for (const key of Object.keys(streak.history)) if (+key < day - 6) delete streak.history[key];
+  saveStreak();
+  renderStreak();
+}
+
+/** The streak line shown on the page and copied into the record share text, e.g. "6️⃣8️⃣⬜9️⃣…  🔥 3 days in a row". */
+function streakLine() {
+  if (!streak.current) return null;
+  const days = n => n === 1 ? '1 day' : `${n} days`;
+  const today = dailyNumber();
+  const pattern = Array.from({ length: 7 }, (_, i) => {
+    const day = today - 6 + i;
+    return day in streak.history ? streak.history[day] : '⬜';
+  }).join('');
+  const streakText = `🔥 ${days(streak.current)} in a row` + (streak.longest > streak.current ? ` (best ${days(streak.longest)})` : '');
+  return `${pattern}  ${streakText}`;
+}
+
+function renderStreak() {
+  const el = $('streak');
+  if (!el) return;
+  const line = streakLine();
+  el.hidden = !line;
+  if (line) el.textContent = line;
+}
+
 // ---------- Record ----------
 const STATS_KEY = 'wordchain.solo.record';
-const emptyBook = () => ({ games: 0, totalWords: 0, totalLongestWordLen: 0, bestChain: 0, bestWord: '' });
+const emptyBook = () => ({ games: 0, totalWords: 0, totalLongestWordLen: 0, bestChain: 0, bestWord: '', nineLetterCount: 0 });
 
 // Older saves only knew about chain length, under the key "best". Carry that number over as bestChain.
 function migrateBook(saved) {
@@ -319,6 +413,8 @@ function newGame(daily = false) {
   lastResult = null;
   playerRarenesses = [];
   longestWord = '';
+  reachedMilestone = false;
+  $('dailycta').hidden = true;
   const book = currentDaily ? record.daily : record.other;
   startingBestChain = book.bestChain;
   startingBestWordLen = book.bestWord.length;
@@ -348,6 +444,8 @@ function endGame(reason, ending) {
   const isBestWord = longestWord.length > startingBestWordLen;
   const isBestChain = score > startingBestChain;
   recordResult(score, longestWord.length);
+  $('dailycta').hidden = !currentDaily;
+  if (currentDaily) updateStreak(currentDailyDay, longestWord.length);
   setStatus(reason);
   const main = longestWord
     ? `🧠 "${longestWord}" (${longestWord.length} letters)`
@@ -356,7 +454,7 @@ function endGame(reason, ending) {
   if (isBestWord) subParts.push('New longest word!');
   if (isBestChain) subParts.push(`Longest chain yet: ${score}`);
   setHeadline(main, subParts.join(' · '));
-  if (ending === 'trapped') sadShake();
+  sadShake();   // every solo game ends this way - there's no win state to celebrate instead
   if (playerRarenesses.length) {
     const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
     noteGameAvgRareness(avg);
@@ -373,6 +471,7 @@ function playWord(word) {
   used.push(word);
   addToHistory(word);
   if (word.length > longestWord.length) longestWord = word;
+  if (!reachedMilestone && word.length >= MILESTONE_LEN) { reachedMilestone = true; celebrateMilestone(); }
   setCurrentWord();
   updateScoreLine();
   $('input').value = '';
@@ -454,9 +553,9 @@ function buildShareText(includeWords) {
 }
 
 function buildRecordShareText() {
-  const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`];
+  const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`, streakLine()];
   lines.push('', 'Can you beat it? ' + SHARE_URL);
-  return lines.join('\n');
+  return lines.filter(line => line !== null).join('\n');
 }
 
 function updateSharePreview() {
@@ -510,5 +609,7 @@ document.addEventListener('visibilitychange', () => {
 
 loadRecord();
 renderRecord();
+renderStreak();
+showTrophy();
 showTimeLimit();
 newGame(lastDailyPlayed() < dailyNumber());
