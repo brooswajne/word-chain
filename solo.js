@@ -470,6 +470,7 @@ function playWord(word) {
   if (currentDaily) markDailyPlayed(currentDailyDay);
   gameTouched = true;
   stopClock();
+  cancelReveal();      // a stem-match word can still be played from a "stuck" position, so the pending loss is off
   current = word;
   used.push(word);
   addToHistory(word);
@@ -487,15 +488,26 @@ function playWord(word) {
     // Don't reveal it the instant it happens: let the board sit live for a beat, as if a move might still turn up.
     setStatus('Keep going!');
     startClock();
-    revealDeadline = Date.now() + STUCK_REVEAL_MS;
-    revealTimer = setTimeout(() => {
-      revealTimer = null;
-      endGame(`You're stuck: nothing follows "${word}".`, 'trapped');
-    }, STUCK_REVEAL_MS);
+    armReveal();
     return;
   }
   setStatus('Keep going!');
   startClock();
+}
+
+function cancelReveal() {
+  clearTimeout(revealTimer);
+  revealTimer = null;
+}
+
+/** (Re)start the countdown to telling the player they're stuck. */
+function armReveal() {
+  cancelReveal();
+  revealDeadline = Date.now() + STUCK_REVEAL_MS;
+  revealTimer = setTimeout(() => {
+    revealTimer = null;
+    endGame(`You're stuck: nothing follows "${current}".`, 'trapped');
+  }, STUCK_REVEAL_MS);
 }
 
 function submitWord(event) {
@@ -515,6 +527,8 @@ function submitWord(event) {
 
   const related = used.find(u => possiblySameStem(u, word));
   if (!related) { setMessage(''); playWord(word); return; }
+
+  if (revealTimer !== null) armReveal();      // don't end the game while they're reading the warning
 
   const verdict = sameStem(related, word) ? 'shares a stem with' : 'might share a stem with';
   askInMessageLine(`⚠ "${word}" ${verdict} "${related}", which was already played.`,

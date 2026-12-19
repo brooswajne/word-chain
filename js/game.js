@@ -269,7 +269,7 @@ function newGame(daily = false) {
 // `atLevel` is the difficulty actually in force for this result, captured at the moment it happened - not read
 // live from the slider here, since the player (or a "keep playing" step) may since have moved on to another one,
 // and a loss can land a few seconds after the move that caused it (see the stuck-reveal delay in computerTurn).
-function endGame(playerWon, reason, ending = null, atLevel = level()) {
+function endGame(playerWon, reason, ending = null, atLevel = level(), alsoBeaten = []) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
   clearTimeout(revealTimer);
@@ -282,17 +282,21 @@ function endGame(playerWon, reason, ending = null, atLevel = level()) {
     const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
     noteGameAvgRareness(avg);
   }
-  celebrateOrCommiserate(playerWon, ending, atLevel);
+  celebrateOrCommiserate(playerWon, ending, atLevel, alsoBeaten);
 }
 
 /** Show the result banner, add it to the record, and offer to share it. */
-function celebrateOrCommiserate(playerWon, ending, atLevel = level()) {
+// `alsoBeaten`: lower levels this same word beat too, each credited as its own win.
+function celebrateOrCommiserate(playerWon, ending, atLevel = level(), alsoBeaten = []) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
   $('dailycta').hidden = !currentDaily;
   // The streak only reflects the FIRST result of today's daily game: a later "keep playing" win doesn't add to it.
   if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay, ending, atLevel);
+  for (const id of alsoBeaten) recordResult(true, id);
+  levelsBeaten.push(...alsoBeaten);
   recordResult(playerWon, atLevel);
+  if (playerWon) levelsBeaten.push(atLevel);       // after the streak check above, which wants the first result only
   if (playerWon && atLevel === 'expert') beatImpossible();
   showShare(playerWon, ending, atLevel);
 }
@@ -587,16 +591,33 @@ function playerPlays(word) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // the daily word counts as used once the player has moved
   setMessage('');
   stopClock();
+  cancelReveal();      // a stem-match word can still be played from a "stuck" position, so the pending loss is off
   playMove(word, 'you');
   $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
   const wordRareness = noteWordPlayed(word);
   playerRarenesses.push(wordRareness);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
   if (!legalMoves(current, used).length) {
-    endGame(true, `Nothing can follow "${current}". The computer is stuck!`, null, activeLevel);
+    activeLevel = level();
+    computerStuck();     // no level can reply, so this is also where beating Impossible gets credited
     return;
   }
   computerTurn();
+}
+
+function cancelReveal() {
+  clearTimeout(revealTimer);
+  revealTimer = null;
+}
+
+/** (Re)start the countdown to telling the player they're stuck. */
+function armReveal() {
+  cancelReveal();
+  revealDeadline = Date.now() + STUCK_REVEAL_MS;
+  revealTimer = setTimeout(() => {
+    revealTimer = null;
+    endGame(false, `You're stuck: nothing follows "${current}".`, 'trapped', activeLevel);
+  }, STUCK_REVEAL_MS);
 }
 
 function computerTurn() {
@@ -613,16 +634,11 @@ function computerTurn() {
     if (isStuck(current, used)) {
       // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
       // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
-      const word = current;
       setStatus('Your move!');
       setPlayerControls(true);
       $('input').focus();
       startClock();
-      revealDeadline = Date.now() + STUCK_REVEAL_MS;
-      revealTimer = setTimeout(() => {
-        revealTimer = null;
-        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped', activeLevel);
-      }, STUCK_REVEAL_MS);
+      armReveal();
       return;
     }
     setStatus('Your move!');
@@ -638,19 +654,31 @@ function computerTurn() {
  * the game simply stays as it is until they start a new one.
  */
 function computerStuck() {
-  const stuckMessage = `The computer is stuck after "${current}".`;
   const higher = nextLevelWithMoves(current, used, activeLevel);
+  // The same word beats every level from this one up to the next that has a reply (all of them, if none does).
+  const ids = LEVELS.map(l => l.id);
+  const beaten = ids.slice(ids.indexOf(activeLevel), higher ? ids.indexOf(higher) : ids.length);
+  const top = beaten[beaten.length - 1];
+  const alsoBeaten = beaten.slice(0, -1).filter(id => !levelsBeaten.includes(id));
+
+  let message = `The computer is stuck after "${current}".`;
+  if (beaten.length > 1) {
+    const names = beaten.map(levelName);
+    const list = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const skipped = names.slice(1).join(' or ');
+    message += higher
+      ? ` There's no reply on ${skipped} either, so that's a win on ${list}.`
+      : ` No level has a reply, not even Impossible, so that's a win on ${list}.`;
+  }
+
   if (!higher) {
-    // No level has a move left, Impossible included: the player has effectively beaten it, so credit that win.
-    const jumpedToImpossible = activeLevel !== 'expert';
-    if (jumpedToImpossible) { levelsBeaten.push(activeLevel); activeLevel = 'expert'; setLevel('expert'); }
-    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage, null, activeLevel);
+    if (top !== activeLevel) { activeLevel = top; setLevel(top); }
+    endGame(true, message, null, top, alsoBeaten);
     return;
   }
 
-  setStatus(stuckMessage);
-  levelsBeaten.push(activeLevel);
-  celebrateOrCommiserate(true, null, activeLevel);     // recorded at this level; the game itself carries on
+  setStatus(message);
+  celebrateOrCommiserate(true, null, top, alsoBeaten);      // the game itself carries on
   askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
@@ -681,6 +709,8 @@ function submitWord(event) {
 
   const related = used.find(u => possiblySameStem(u, word));
   if (!related) { playerPlays(word); return; }
+
+  if (revealTimer !== null) armReveal();      // don't end the game while they're reading the warning
 
   const verdict = sameStem(related, word) ? 'shares a stem with' : 'might share a stem with';
   askInMessageLine(`⚠ "${word}" ${verdict} "${related}", which was already played.`,
