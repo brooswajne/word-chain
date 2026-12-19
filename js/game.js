@@ -316,11 +316,9 @@ function updateStreak(won, day, ending, lvl) {
   renderStreak();
 }
 
-function renderStreak() {
-  const el = $('streak');
-  if (!el) return;
-  if (!streak.current) { el.hidden = true; return; }
-  el.hidden = false;
+/** The streak line shown on the page and copied into the record share text, e.g. "✅🧱⬜🏆…  🔥 3 days in a row". */
+function streakLine() {
+  if (!streak.current) return null;
   const days = n => n === 1 ? '1 day' : `${n} days`;
   const today = dailyNumber();
   // The last 7 calendar days, oldest first: the same icon the share text would use for that result, or a blank
@@ -330,7 +328,15 @@ function renderStreak() {
     return day in streak.history ? streak.history[day] : '⬜';
   }).join('');
   const streakText = `🔥 ${days(streak.current)} in a row` + (streak.longest > streak.current ? ` (best ${days(streak.longest)})` : '');
-  el.textContent = `${pattern}  ${streakText}`;
+  return `${pattern}  ${streakText}`;
+}
+
+function renderStreak() {
+  const el = $('streak');
+  if (!el) return;
+  const line = streakLine();
+  el.hidden = !line;
+  if (line) el.textContent = line;
 }
 
 // Wins and losses per level, kept separately for the daily game and for every other game. Held in memory and saved
@@ -414,7 +420,8 @@ function buildRecordShareText() {
   const lines = ['Word Chain: my record',
     section('Daily word', record.daily) || 'Daily word: no games yet',
     section('All games', allGames()) || 'All games: no games yet',
-    '', 'Can you beat it? ' + SHARE_URL];
+    streakLine(),
+    '', 'Can you beat it? ' + SHARE_URL].filter(line => line !== null);
   return lines.join('\n');
 }
 
