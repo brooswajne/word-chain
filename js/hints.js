@@ -19,13 +19,19 @@ function commonness(w) {
   return f !== Infinity ? f : 100000 + (TIER.has(w) ? TIER.get(w) : 9) * 1000;
 }
 
+// Never suggest a word that might share a stem with one already played (sparse -> sparser): it's still legal
+// (we only warn, never block, since stem detection isn't reliable enough to risk a false positive) but it's
+// against the spirit of the rules, so a position where that's the only kind of move left counts as stuck too.
+const cleanMoves = (current, used) => legalMoves(current, used).filter(m => !used.some(u => possiblySameStem(u, m)));
+
+/** True if there's truly nothing left to play from here - not even a move that's only legal by sharing a
+ * stem with something already played. legalMoves() alone isn't enough to tell: it can be non-empty while
+ * every one of those moves is that kind of stem-duplicate, which is why this isn't just `!legalMoves(...).length`. */
+function isStuck(current, used) { return !cleanMoves(current, used).length; }
+
 /** Message listing up to three legal moves, most familiar words first. */
 function couldHavePlayed(current, used) {
-  const moves = legalMoves(current, used);
-  // Never suggest a word that might share a stem with one already played (sparse -> sparser): it's still legal
-  // (we only warn, never block, since stem detection isn't reliable enough to risk a false positive) but it's
-  // against the spirit of the rules, so a position where that's the only kind of move left counts as stuck too.
-  const clean = moves.filter(m => !used.some(u => possiblySameStem(u, m)));
+  const clean = cleanMoves(current, used);
   if (!clean.length) return 'You were stuck: there really was no move.';
 
   const picks = clean.sort((a, b) => familiarity(a) - familiarity(b)).slice(0, 3);

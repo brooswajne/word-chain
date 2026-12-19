@@ -1,5 +1,5 @@
 'use strict';
-/* Solo mode: no opponent. Build the longest chain you can before you're stuck. */
+/* Solo mode: no opponent. Find the longest word you can - and build as long a chain as you can along the way. */
 
 const $ = id => document.getElementById(id);
 const SHARE_URL = 'https://wibolton.github.io/word-chain/solo.html';
@@ -12,8 +12,11 @@ let gameOver = false;
 let gameTouched = false;               // true once the player has played a word this game (incl. their own opener)
 let lastResult = null;                 // set when a game ends, read by the share text
 let playerRarenesses = [];             // rareness score of each word played this game
-let startingBest = 0;                  // this game's book's best score, as of when the game began
+let longestWord = '';                  // the longest word played so far this game - the main goal
+let startingBestChain = 0;             // this game's book's longest chain, as of when the game began
+let startingBestWordLen = 0;           // ...and its longest word's length, as of when the game began
 let revealTimer = null;
+let revealDeadline = 0;        // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
 const STUCK_REVEAL_MS = 8000;
 
 // ---------- Turn timer ----------
@@ -71,17 +74,34 @@ function setCurrentWord() {
 }
 
 function setStatus(text) { $('turn').textContent = text; }
-function setHeadline(text) { $('result').textContent = text; }
+
+/** The end-of-game headline: a bold main line, and an optional smaller line underneath for secondary facts. */
+function setHeadline(main, sub) {
+  const el = $('result');
+  if (!main) { el.replaceChildren(); return; }
+  const mainLine = document.createElement('div');
+  mainLine.textContent = main;
+  const children = [mainLine];
+  if (sub) {
+    const subLine = document.createElement('div');
+    subLine.className = 'result-sub';
+    subLine.textContent = sub;
+    children.push(subLine);
+  }
+  el.replaceChildren(...children);
+}
 function setMessage(text) { $('msg').textContent = text; $('msg').classList.remove('prompt'); }
 
-/** The score line: blank until there's a word in play (e.g. while picking your own opener), then "N" over "words · best B". */
+/** The score line: blank until there's a word in play, then the longest word's letter count so far - the
+ * actual word stays hidden until the game ends - over "best N", with the chain length shown underneath. */
 function updateScoreLine() {
   const el = $('score');
-  if (!used.length) { el.firstChild.textContent = ''; el.lastElementChild.textContent = ''; return; }
+  if (!gameTouched) { el.querySelector('.num').textContent = ''; el.querySelector('.sub').textContent = ''; $('chainsub').textContent = ''; return; }
+  const bestLen = Math.max(record.daily.bestWord.length, record.other.bestWord.length);
+  el.querySelector('.num').textContent = longestWord.length;
+  el.querySelector('.sub').textContent = bestLen ? `best ${bestLen}` : '';
   const count = used.length - 1;   // the starter doesn't count as a word you played
-  const best = Math.max(record.daily.best, record.other.best);
-  el.firstChild.textContent = count;
-  el.lastElementChild.textContent = best ? `words · best ${best}` : 'words';
+  $('chainsub').textContent = `chain: ${count} word${count === 1 ? '' : 's'}`;
 }
 
 function addToHistory(word) {
@@ -178,13 +198,22 @@ function markDailyPlayed(day) {
 
 // ---------- Record ----------
 const STATS_KEY = 'wordchain.solo.record';
-const emptyBook = () => ({ games: 0, totalWords: 0, best: 0 });
+const emptyBook = () => ({ games: 0, totalWords: 0, totalLongestWordLen: 0, bestChain: 0, bestWord: '' });
+
+// Older saves only knew about chain length, under the key "best". Carry that number over as bestChain.
+function migrateBook(saved) {
+  const book = { ...emptyBook(), ...saved };
+  if (!book.bestChain && saved && saved.best) book.bestChain = saved.best;
+  delete book.best;
+  return book;
+}
+
 let record = { daily: emptyBook(), other: emptyBook() };
 
 function loadRecord() {
   try {
     const saved = JSON.parse(localStorage.getItem(STATS_KEY));
-    if (saved) record = { daily: { ...emptyBook(), ...saved.daily }, other: { ...emptyBook(), ...saved.other } };
+    if (saved) record = { daily: migrateBook(saved.daily), other: migrateBook(saved.other) };
   } catch (e) { /* ignore, start fresh */ }
 }
 function saveRecord() {
@@ -194,23 +223,26 @@ function saveRecord() {
 const allGames = () => ({
   games: record.daily.games + record.other.games,
   totalWords: record.daily.totalWords + record.other.totalWords,
-  best: Math.max(record.daily.best, record.other.best),
+  totalLongestWordLen: record.daily.totalLongestWordLen + record.other.totalLongestWordLen,
+  bestChain: Math.max(record.daily.bestChain, record.other.bestChain),
+  bestWord: [record.daily.bestWord, record.other.bestWord].sort((a, b) => b.length - a.length)[0],
 });
 
-function recordResult(score) {
+function recordResult(score, wordLen) {
   const book = record[currentDaily ? 'daily' : 'other'];
   book.games++;
   book.totalWords += score;
-  if (score > book.best) book.best = score;
+  book.totalLongestWordLen += wordLen;
+  if (score > book.bestChain) book.bestChain = score;
   saveRecord();
   renderRecord();
 }
 
-/** Bump this game's book's best the moment you beat it, rather than waiting for the game to end. */
-function liveUpdateBest(score) {
+/** Bump this game's book's best word the moment you beat it, rather than waiting for the game to end. */
+function liveUpdateBestWord(word) {
   const book = record[currentDaily ? 'daily' : 'other'];
-  if (score > book.best) {
-    book.best = score;
+  if (word.length > book.bestWord.length) {
+    book.bestWord = word;
     saveRecord();
     renderRecord();
     updateScoreLine();
@@ -220,7 +252,10 @@ function liveUpdateBest(score) {
 function bookLine(book) {
   if (!book.games) return 'No games yet.';
   const avg = (book.totalWords / book.games).toFixed(1);
-  return `Best: ${book.best} word${book.best === 1 ? '' : 's'} · ${book.games} game${book.games === 1 ? '' : 's'} played · avg ${avg}`;
+  const avgWordLen = (book.totalLongestWordLen / book.games).toFixed(1);
+  const word = book.bestWord ? `"${book.bestWord}" (${book.bestWord.length} letters)` : '—';
+  const rarest = funStats.rarestWord ? `"${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : '—';
+  return `Longest word: ${word} · longest chain ${book.bestChain} · rarest word ${rarest} · ${book.games} game${book.games === 1 ? '' : 's'} played · avg chain ${avg} · avg longest word ${avgWordLen} letters`;
 }
 
 function statRow(label, value) {
@@ -241,23 +276,19 @@ function renderRecord() {
     $('recordrows').replaceChildren(statRow('Games played', '0'));
   } else {
     const avg = (book.totalWords / book.games).toFixed(1);
+    const avgWordLen = (book.totalLongestWordLen / book.games).toFixed(1);
+    const word = book.bestWord ? `"${book.bestWord}" (${book.bestWord.length} letters)` : '—';
+    // Rarest word is shared with vs-computer mode, not split by Daily word / All games like the rest.
+    const rarest = funStats.rarestWord ? `"${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : '—';
     $('recordrows').replaceChildren(
-      statRow('Best', `${book.best} word${book.best === 1 ? '' : 's'}`),
+      statRow('Longest word', word),
+      statRow('Longest chain', `${book.bestChain} word${book.bestChain === 1 ? '' : 's'}`),
+      statRow('Rarest word', rarest),
       statRow('Games played', String(book.games)),
-      statRow('Average', avg),
+      statRow('Average chain', avg),
+      statRow('Avg longest word', `${avgWordLen} letters`),
     );
   }
-  renderFunStats();
-}
-
-function renderFunStats() {
-  const lines = funStatsLines();
-  $('funstats').hidden = !lines.length;
-  $('funstats').replaceChildren(...lines.map(text => {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div;
-  }));
 }
 
 function resetRecord() {
@@ -287,7 +318,10 @@ function newGame(daily = false) {
   gameTouched = false;
   lastResult = null;
   playerRarenesses = [];
-  startingBest = (currentDaily ? record.daily : record.other).best;
+  longestWord = '';
+  const book = currentDaily ? record.daily : record.other;
+  startingBestChain = book.bestChain;
+  startingBestWordLen = book.bestWord.length;
   clearTimeout(revealTimer);
   revealTimer = null;
   $('history').innerHTML = '';
@@ -311,17 +345,24 @@ function endGame(reason, ending) {
   revealTimer = null;
   setPlayerControls(false);
   const score = used.length - 1;
-  const isBest = score > startingBest;
-  recordResult(score);
+  const isBestWord = longestWord.length > startingBestWordLen;
+  const isBestChain = score > startingBestChain;
+  recordResult(score, longestWord.length);
   setStatus(reason);
-  setHeadline(`🧠 ${score === 1 ? '1 word' : score + ' words'}${isBest ? ' - new best!' : ''}`);
+  const main = longestWord
+    ? `🧠 "${longestWord}" (${longestWord.length} letters)`
+    : `🧠 ${score === 1 ? '1 word' : score + ' words'}`;
+  const subParts = [];
+  if (isBestWord) subParts.push('New longest word!');
+  if (isBestChain) subParts.push(`Longest chain yet: ${score}`);
+  setHeadline(main, subParts.join(' · '));
   if (ending === 'trapped') sadShake();
   if (playerRarenesses.length) {
     const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
     noteGameAvgRareness(avg);
   }
   updateScoreLine();
-  showShare(score, ending, isBest);
+  showShare(score, ending, isBestWord);
 }
 
 function playWord(word) {
@@ -331,17 +372,20 @@ function playWord(word) {
   current = word;
   used.push(word);
   addToHistory(word);
+  if (word.length > longestWord.length) longestWord = word;
   setCurrentWord();
   updateScoreLine();
   $('input').value = '';
-  liveUpdateBest(used.length - 1);
+  $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
+  liveUpdateBestWord(word);
   const wordRareness = noteWordPlayed(word);
   playerRarenesses.push(wordRareness);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
-  if (!legalMoves(current, used).length) {
+  if (isStuck(current, used)) {
     // Don't reveal it the instant it happens: let the board sit live for a beat, as if a move might still turn up.
     setStatus('Keep going!');
     startClock();
+    revealDeadline = Date.now() + STUCK_REVEAL_MS;
     revealTimer = setTimeout(() => {
       revealTimer = null;
       endGame(`You're stuck: nothing follows "${word}".`, 'trapped');
@@ -388,17 +432,17 @@ function giveUp() {
 // ---------- Sharing ----------
 const LOSS_ICON = { trapped: '🧱', gaveup: '🏳️' };
 
-function showShare(score, ending, isBest) {
-  lastResult = { score, ending, isBest, daily: currentDaily };
+function showShare(score, ending, isBestWord) {
+  lastResult = { score, ending, isBestWord, longestWord, daily: currentDaily };
   $('share').hidden = false;
   updateSharePreview();
 }
 
 function buildShareText(includeWords) {
-  const { score, ending, isBest, daily } = lastResult;
-  const words = score === 1 ? '1 word' : `${score} words`;
+  const { score, ending, isBestWord, longestWord, daily } = lastResult;
   const icon = LOSS_ICON[ending] || '🧱';
-  const headline = `🧠 ${words}${isBest ? ' - new best!' : ''} ${icon}`;
+  const wordPart = longestWord ? `"${longestWord}" (${longestWord.length})` : `${score === 1 ? '1 word' : score + ' words'}`;
+  const headline = `🧠 ${wordPart}${isBestWord ? ' - new best!' : ''} ${icon}`;
   const lines = [daily ? `Word Chain Solo, daily word (${daily})` : 'Word Chain Solo', headline];
   if (includeWords) {
     const flow = [...document.querySelectorAll('#history .chip')].map(c => c.textContent);
@@ -411,7 +455,6 @@ function buildShareText(includeWords) {
 
 function buildRecordShareText() {
   const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`];
-  lines.push(...funStatsLines());
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.join('\n');
 }
@@ -454,6 +497,16 @@ document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListen
   // Nothing played yet this game? Switch the board over right away, instead of waiting for "New game".
   if (!currentDaily && !gameTouched && !gameOver) newGame(false);
 }));
+
+// A backgrounded tab can pause setTimeout entirely; catch up the moment it's visible again, rather than
+// leaving the reveal stuck pending indefinitely.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && revealTimer !== null && Date.now() >= revealDeadline) {
+    clearTimeout(revealTimer);
+    revealTimer = null;
+    endGame(`You're stuck: nothing follows "${current}".`, 'trapped');
+  }
+});
 
 loadRecord();
 renderRecord();
