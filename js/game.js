@@ -14,6 +14,11 @@ const TIMER_STEP_SECONDS = 10;
 let current;                       // the word in play
 let used;                          // every word played so far
 let gameOver = false;
+// The difficulty the CURRENT round is actually being played at: set each time the computer is about to move
+// (or the game opens), and only then. The slider itself can be freely changed at any point - by the player,
+// mid-thought, well before they act on it - but a result is always attributed to activeLevel, not to the
+// slider's value at the arbitrary later moment the player happens to give up, time out, or get the reveal.
+let activeLevel;
 let computerThinking = false;      // true while it's not the player's turn
 let revealTimer = null;            // pending "you're stuck" reveal, cancelled if a new game starts
 const STUCK_REVEAL_MS = 8000;      // how long the player is left stewing before being told they're stuck (below the
@@ -115,7 +120,7 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout', level());
+      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout', activeLevel);
     }
   };
   tick();
@@ -223,6 +228,7 @@ function newGame(daily = false) {
   currentDailyDay = currentDaily ? dailyNumber() : 0;
   current = playerOpens ? '' : currentDaily ? dailyWord() : chooseStarter(level());
   used = playerOpens ? [] : [current];
+  activeLevel = level();
   gameOver = false;
   computerThinking = false;
   clearTimeout(revealTimer);
@@ -552,7 +558,7 @@ function playerPlays(word) {
   stopClock();
   playMove(word, 'you');
   if (!legalMoves(current, used).length) {
-    endGame(true, `Nothing can follow "${current}". The computer is stuck!`, null, level());
+    endGame(true, `Nothing can follow "${current}". The computer is stuck!`, null, activeLevel);
     return;
   }
   computerTurn();
@@ -563,17 +569,15 @@ function computerTurn() {
   computerThinking = true;
   setPlayerControls(false);
   setTimeout(() => {
-    const moves = computerMoves(current, used, level());
+    activeLevel = level();                            // pinned for this whole round, however long it takes
+    const moves = computerMoves(current, used, activeLevel);
     if (!moves.length) { computerStuck(); return; }
 
-    const atLevel = level();                         // the difficulty this move was actually played at
-    playMove(pickMove(moves, used, atLevel), 'cpu');
+    playMove(pickMove(moves, used, activeLevel), 'cpu');
     computerThinking = false;
     if (!legalMoves(current, used).length) {
       // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
       // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
-      // The difficulty might change again in the meantime (e.g. another "keep playing" step); the loss still
-      // belongs to atLevel, the one that actually trapped the player.
       const word = current;
       setStatus('Your move!');
       setPlayerControls(true);
@@ -581,7 +585,7 @@ function computerTurn() {
       startClock();
       revealTimer = setTimeout(() => {
         revealTimer = null;
-        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped', atLevel);
+        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped', activeLevel);
       }, STUCK_REVEAL_MS);
       return;
     }
@@ -599,19 +603,18 @@ function computerTurn() {
  */
 function computerStuck() {
   const stuckMessage = `The computer is stuck after "${current}".`;
-  const atLevel = level();                            // the difficulty the player just beat
-  const higher = nextLevelWithMoves(current, used, atLevel);
+  const higher = nextLevelWithMoves(current, used, activeLevel);
   if (!higher) {
     // No level has a move left, Impossible included: the player has effectively beaten it, so credit that win.
-    const jumpedToImpossible = atLevel !== 'expert';
-    if (jumpedToImpossible) { levelsBeaten.push(atLevel); setLevel('expert'); }
-    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage, null, jumpedToImpossible ? 'expert' : atLevel);
+    const jumpedToImpossible = activeLevel !== 'expert';
+    if (jumpedToImpossible) { levelsBeaten.push(activeLevel); activeLevel = 'expert'; setLevel('expert'); }
+    endGame(true, jumpedToImpossible ? `${stuckMessage} Not even Impossible had a reply here, so this counts as beating it too!` : stuckMessage, null, activeLevel);
     return;
   }
 
   setStatus(stuckMessage);
-  levelsBeaten.push(atLevel);
-  celebrateOrCommiserate(true, null, atLevel);         // recorded at this level; the game itself carries on
+  levelsBeaten.push(activeLevel);
+  celebrateOrCommiserate(true, null, activeLevel);     // recorded at this level; the game itself carries on
   askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
@@ -664,7 +667,7 @@ function giveUp() {
   // If there was no genuinely clean move left, the player wasn't really choosing to give up: they were trapped,
   // the same as when the computer's move leaves no legal reply at all.
   const ending = message.startsWith('You could have played') ? 'gaveup' : 'trapped';
-  endGame(false, message, ending, level());
+  endGame(false, message, ending, activeLevel);
 }
 
 /** The first game after the page loads: today's daily word, unless it has already been played today. */
