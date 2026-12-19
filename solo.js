@@ -18,7 +18,7 @@ let startingBestWordLen = 0;           // ...and its longest word's length, as o
 let revealTimer = null;
 let revealDeadline = 0;        // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
 const STUCK_REVEAL_MS = 8000;
-const MILESTONE_LEN = 9;       // a word this long or longer gets the confetti/trophy treatment, same game or not
+const MILESTONE_LEN = 8;     // a word this long or longer gets the confetti/trophy treatment, same game or not
 let reachedMilestone = false;  // true once this game has already celebrated a milestone word (only fires once)
 
 // ---------- Turn timer ----------
@@ -83,17 +83,17 @@ function confetti() {
 }
 
 function showTrophy() {
-  const wins = record.daily.nineLetterCount + record.other.nineLetterCount;
+  const wins = record.daily.eightLetterCount + record.other.eightLetterCount;
   const badge = $('trophy');
   badge.hidden = !wins;
   badge.textContent = wins > 1 ? `🏆×${wins}` : wins ? '🏆' : '';
-  badge.title = wins ? `You have reached a ${MILESTONE_LEN}-letter word ${wins === 1 ? 'once' : wins + ' times'}.` : '';
+  badge.title = wins ? `You have reached ${MILESTONE_LEN}+ letters ${wins === 1 ? 'once' : wins + ' times'}.` : '';
 }
 
 /** Reaching a long word doesn't end the game, unlike beating Impossible in vs mode - play carries straight on. */
 function celebrateMilestone() {
   const book = currentDaily ? record.daily : record.other;
-  book.nineLetterCount++;
+  book.eightLetterCount++;
   saveRecord();
   showTrophy();
   confetti();
@@ -292,13 +292,16 @@ function renderStreak() {
 
 // ---------- Record ----------
 const STATS_KEY = 'wordchain.solo.record';
-const emptyBook = () => ({ games: 0, totalWords: 0, totalLongestWordLen: 0, bestChain: 0, bestWord: '', nineLetterCount: 0 });
+const emptyBook = () => ({ games: 0, totalWords: 0, totalLongestWordLen: 0, bestChain: 0, bestWord: '', eightLetterCount: 0 });
 
 // Older saves only knew about chain length, under the key "best". Carry that number over as bestChain.
+// The milestone counter was once named nineLetterCount; carry saved counts over to eightLetterCount.
 function migrateBook(saved) {
   const book = { ...emptyBook(), ...saved };
   if (!book.bestChain && saved && saved.best) book.bestChain = saved.best;
+  if (saved && saved.nineLetterCount && !saved.eightLetterCount) book.eightLetterCount = saved.nineLetterCount;
   delete book.best;
+  delete book.nineLetterCount;
   return book;
 }
 
