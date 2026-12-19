@@ -24,15 +24,16 @@ function couldHavePlayed(current, used) {
   const moves = legalMoves(current, used);
   if (!moves.length) return 'You were stuck: there really was no move.';
 
-  // Never suggest a word that might share a stem with one already played (sparse -> sparser).
-  // Only if every legal move would trigger that warning do we fall back to those words, and say so.
+  // Never suggest a word that might share a stem with one already played (sparse -> sparser): it's still legal
+  // (we only warn, never block, since stem detection isn't reliable enough to risk a false positive) but it's
+  // against the spirit of the rules, so we don't want to tell the player it was a real missed option.
   const clean = moves.filter(m => !used.some(u => possiblySameStem(u, m)));
-  const picks = (clean.length ? clean : moves).sort((a, b) => familiarity(a) - familiarity(b)).slice(0, 3);
+  if (!clean.length) return 'You were stuck: the only words left shared a stem with one already played.';
 
+  const picks = clean.sort((a, b) => familiarity(a) - familiarity(b)).slice(0, 3);
   const unusual = picks.filter(w => familiarity(w) === Infinity);
   const list = picks.map(w => (unusual.includes(w) ? w + '*' : w)).join(', ');
   let message = `You could have played: ${list}`;
   if (unusual.length) message += '   (* an unusual word)';
-  if (!clean.length) message += '   (these might share a stem with an earlier word)';
   return message;
 }

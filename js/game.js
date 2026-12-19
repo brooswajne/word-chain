@@ -653,7 +653,11 @@ function whyBadOpening(word) {
 function giveUp() {
   if (gameOver || computerThinking) return;
   if (!used.length) { setMessage('Type any 3-letter word to get things started.'); return; }
-  endGame(false, couldHavePlayed(current, used), 'gaveup');
+  const message = couldHavePlayed(current, used);
+  // If there was no genuinely clean move left, the player wasn't really choosing to give up: they were trapped,
+  // the same as when the computer's move leaves no legal reply at all.
+  const ending = message.startsWith('You could have played') ? 'gaveup' : 'trapped';
+  endGame(false, message, ending);
 }
 
 /** The first game after the page loads: today's daily word, unless it has already been played today. */
