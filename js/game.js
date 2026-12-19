@@ -5,8 +5,8 @@ const $ = id => document.getElementById(id);
 
 // Words that are frequent online but make poor starting words.
 const NOT_STARTERS = new Set(
-  ('jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat sun com net org inc est tel fax int ' +
-   'dev vol min max mac las san tom lee sex gay ass non pre pro per via ads mrs sir lol god top log').split(' '));
+  ('jan feb mar apr jun jul aug sep oct nov dec mon tue wed thu fri sat sun com org inc est tel int ' +
+   'vol min mac las san tom lee sex ass non per ads mrs lol').split(' '));
 
 const COMPUTER_DELAY_MS = 700;
 const TIMER_STEP_SECONDS = 10;
@@ -81,17 +81,24 @@ function makeButton(label, onClick, secondary = false) {
   return b;
 }
 
-/** Show a message in the message line followed by buttons. */
+/** Show a message in the message line, with its buttons on their own row underneath. */
 function askInMessageLine(text, ...buttons) {
   const line = $('msg');
   line.innerHTML = '';
-  line.append(text + ' ', ...buttons);
+  const label = document.createElement('div');
+  label.className = 'msg-text';
+  label.textContent = text;
+  const actions = document.createElement('div');
+  actions.className = 'msg-actions';
+  actions.append(...buttons);
+  line.append(label, actions);
 }
 
 // ---------- Turn timer ----------
 
 let timerId = null;
 let levelsBeaten = [];                             // levels the player has already beaten in this game (via "Keep playing")
+let playerRarenesses = [];                         // rareness score of each word the player has played this game
 let turnLimitUsed = 0;                             // the turn limit (seconds) on the player's latest turn
 
 const timeLimitSeconds = () => (+$('timelimit').value || 0) * TIMER_STEP_SECONDS;   // 0 = off
@@ -237,12 +244,14 @@ function newGame(daily = false) {
   $('history').innerHTML = '';
   if (!playerOpens) addToHistory(current, 'cpu');
   $('result').textContent = '';
+  $('dailycta').hidden = true;
   $('share').hidden = true;
   setMessage('');
   setCurrentWord();
   stopClock();
   turnLimitUsed = 0;
   levelsBeaten = [];
+  playerRarenesses = [];
   $('input').placeholder = playerOpens ? 'any 3-letter word' : 'your word';
   setStatus(playerOpens ? 'You go first: type any 3-letter word to start.'
     : currentDaily ? `Today's word: the same start for everyone. Your move!`
@@ -265,6 +274,10 @@ function endGame(playerWon, reason, ending = null, atLevel = level()) {
   setPlayerControls(false);
   setStatus(reason);
   if (!playerWon) sadShake();
+  if (playerRarenesses.length) {
+    const avg = Math.round(playerRarenesses.reduce((a, b) => a + b, 0) / playerRarenesses.length);
+    noteGameAvgRareness(avg);
+  }
   celebrateOrCommiserate(playerWon, ending, atLevel);
 }
 
@@ -272,6 +285,7 @@ function endGame(playerWon, reason, ending = null, atLevel = level()) {
 function celebrateOrCommiserate(playerWon, ending, atLevel = level()) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
+  $('dailycta').hidden = !currentDaily;
   // The streak only reflects the FIRST result of today's daily game: a later "keep playing" win doesn't add to it.
   if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay, ending, atLevel);
   recordResult(playerWon, atLevel);
@@ -408,12 +422,24 @@ function renderRecord() {
     return row;
   }));
   showTrophy();
+  renderFunStats();
+}
+
+function renderFunStats() {
+  const lines = funStatsLines();
+  $('funstats').hidden = !lines.length;
+  $('funstats').replaceChildren(...lines.map(text => {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div;
+  }));
 }
 
 function resetRecord() {
   if (!window.confirm('Reset your win-loss record for every level?')) return;
   record = emptyRecord();
   saveRecord();
+  resetFunStats();
   renderRecord();
 }
 
@@ -430,6 +456,7 @@ function buildRecordShareText() {
     section('Daily word', record.daily) || 'Daily word: no games yet',
     section('All games', allGames()) || 'All games: no games yet',
     streakLine(),
+    ...funStatsLines(),
     '', 'Can you beat it? ' + SHARE_URL].filter(line => line !== null);
   return lines.join('\n');
 }
@@ -557,6 +584,9 @@ function playerPlays(word) {
   setMessage('');
   stopClock();
   playMove(word, 'you');
+  const wordRareness = noteWordPlayed(word);
+  playerRarenesses.push(wordRareness);
+  if (isWowWorthy(word)) wowReaction(word, wordRareness);
   if (!legalMoves(current, used).length) {
     endGame(true, `Nothing can follow "${current}". The computer is stuck!`, null, activeLevel);
     return;
@@ -620,6 +650,7 @@ function computerStuck() {
       if (gameOver) return;
       setMessage('');
       $('result').textContent = '';
+      $('dailycta').hidden = true;
       $('share').hidden = true;
       setLevel(higher);
       computerTurn();
