@@ -205,3 +205,12 @@ button.small { min-height: 36px; padding: 4px 14px; font-size: 14px; }
 
 .smallprint { font-size: 0.8rem; color: var(--mut); margin: 18px 4px 8px; line-height: 1.5; }
 .smallprint a { color: inherit; }
+
+@keyframes sad-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-0.5deg); }
+  40% { transform: translateX(5px) rotate(0.4deg); }
+  60% { transform: translateX(-4px) rotate(-0.3deg); }
+  80% { transform: translateX(3px) rotate(0.2deg); }
+}
+.sad-shake { animation: sad-shake 0.6s ease-in-out; }

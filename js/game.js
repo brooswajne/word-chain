@@ -15,6 +15,9 @@ let current;                       // the word in play
 let used;                          // every word played so far
 let gameOver = false;
 let computerThinking = false;      // true while it's not the player's turn
+let revealTimer = null;            // pending "you're stuck" reveal, cancelled if a new game starts
+const STUCK_REVEAL_MS = 8000;      // how long the player is left stewing before being told they're stuck (below the
+                                    // shortest turn timer, 10s, so it always lands first)
 // The difficulty slider holds an index into LEVELS.
 const goesFirst = () => document.querySelector('input[name=first]:checked').value === 'me';
 const level = () => LEVELS[+$('level').value].id;
@@ -112,7 +115,7 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used));
+      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout');
     }
   };
   tick();
@@ -222,6 +225,8 @@ function newGame(daily = false) {
   used = playerOpens ? [] : [current];
   gameOver = false;
   computerThinking = false;
+  clearTimeout(revealTimer);
+  revealTimer = null;
 
   $('history').innerHTML = '';
   if (!playerOpens) addToHistory(current, 'cpu');
@@ -241,22 +246,26 @@ function newGame(daily = false) {
   if (!playerOpens) startClock();               // the timer only runs once there is a word to answer
 }
 
-function endGame(playerWon, reason) {
+/** `ending`, only set on a loss, is 'trapped' | 'gaveup' | 'timeout': how the game ended, for the share text. */
+function endGame(playerWon, reason, ending = null) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
+  clearTimeout(revealTimer);
+  revealTimer = null;
   stopClock();
   setPlayerControls(false);
   setStatus(reason);
-  celebrateOrCommiserate(playerWon);
+  if (ending === 'trapped') sadShake();
+  celebrateOrCommiserate(playerWon, ending);
 }
 
 /** Show the result banner, add it to the record, and offer to share it. */
-function celebrateOrCommiserate(playerWon) {
+function celebrateOrCommiserate(playerWon, ending) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
   recordResult(playerWon);
   if (playerWon && level() === 'expert') beatImpossible();
-  showShare(playerWon);
+  showShare(playerWon, ending);
 }
 
 // ---------- Easter egg: beating Impossible ----------
@@ -362,9 +371,9 @@ function showTrophy() {
 const SHARE_URL = 'https://wibolton.github.io/word-chain/';
 let lastResult = null;                              // { playerWon, levelName } for the game that just ended
 
-function showShare(playerWon) {
+function showShare(playerWon, ending) {
   lastResult = {
-    playerWon, levelName: levelName(level()), daily: currentDaily, turnLimit: turnLimitUsed,
+    playerWon, levelName: levelName(level()), daily: currentDaily, turnLimit: turnLimitUsed, ending,
     // lower levels already beaten earlier in this same game, so a share doesn't pretend it started at the final level
     beaten: [...new Set(levelsBeaten)].filter(id => id !== level()).map(levelName),
   };
@@ -380,15 +389,23 @@ function buildShareText(includeWords) {
   const limit = lastResult.turnLimit ? ` (${formatSeconds(lastResult.turnLimit)} turns)` : '';
   const words = (count === 1 ? '1 word' : `${count} words`) + limit;
   // After "Keep playing", show the climb as a ladder: Medium ✅ → Impossible ❌
+  // A loss gets one more emoji for how it happened, right next to the ❌ (or after "beat me" with no ladder):
+  // trapped, gave up, or the clock ran out. The verb stays "beat me" either way.
+  const endingEmoji = { trapped: '🧱', gaveup: '🏳️', timeout: '⏰' }[lastResult.ending];
+  const emojiSuffix = endingEmoji ? endingEmoji : '';
   const headline = lastResult.beaten.length
     ? `${playerWon && name === 'Impossible' ? '🏆' : playerWon ? '🎉' : '🤖'} `
-      + [...lastResult.beaten.map(n => `${n} ✅`), `${name} ${playerWon ? '✅' : '❌'}`].join(' → ') + `, ${words}${playerWon ? '!' : ''}`
+      + [...lastResult.beaten.map(n => `${n} ✅`), `${name} ${playerWon ? '✅' : '❌' + emojiSuffix}`].join(' → ')
+      + `, ${words}${playerWon ? '!' : ''}`
     : playerWon
       ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}!`
-      : `🤖 ${name} beat me in ${words}`;
+      : `🤖 ${name} beat me in ${words}${endingEmoji ? ' ' + endingEmoji : ''}`;
   const lines = [lastResult.daily ? `Word Chain, daily word (${lastResult.daily})` : 'Word Chain', headline];
   if (includeWords) {
-    lines.push(chips.map(chip => chip.textContent).join(' → '));
+    // The word flow ends with the ending emoji too, as if it were the next (unplayable) entry.
+    const flow = chips.map(chip => chip.textContent);
+    if (!playerWon && endingEmoji) flow.push(endingEmoji);
+    lines.push(flow.join(' → '));
   }
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.join('\n');
@@ -419,6 +436,14 @@ async function sendShare(text, button, idleLabel, fallback) {
 
 const shareResult = () => sendShare(buildShareText($('sharewords').checked), $('sharebtn'), 'Share result', $('sharepreview'));
 const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'Share record', $('recordsharetext'));
+
+/** A brief, sad shake on the board when the reveal lands: "you were already stuck". Skipped if motion is reduced. */
+function sadShake() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const board = document.querySelector('.card.board');
+  board.classList.add('sad-shake');
+  setTimeout(() => board.classList.remove('sad-shake'), 700);
+}
 
 function confetti() {
   const box = document.createElement('div');
@@ -474,7 +499,17 @@ function computerTurn() {
     playMove(pickMove(moves, used, level()), 'cpu');
     computerThinking = false;
     if (!legalMoves(current, used).length) {
-      endGame(false, `You're stuck: nothing follows "${current}".`);
+      // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
+      // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
+      const word = current;
+      setStatus('Your move!');
+      setPlayerControls(true);
+      $('input').focus();
+      startClock();
+      revealTimer = setTimeout(() => {
+        revealTimer = null;
+        endGame(false, `You're stuck: nothing follows "${word}".`, 'trapped');
+      }, STUCK_REVEAL_MS);
       return;
     }
     setStatus('Your move!');
@@ -545,7 +580,7 @@ function whyBadOpening(word) {
 function giveUp() {
   if (gameOver || computerThinking) return;
   if (!used.length) { setMessage('Type any 3-letter word to get things started.'); return; }
-  endGame(false, couldHavePlayed(current, used));
+  endGame(false, couldHavePlayed(current, used), 'gaveup');
 }
 
 /** The first game after the page loads: today's daily word, unless it has already been played today. */
