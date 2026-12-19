@@ -264,7 +264,7 @@ function celebrateOrCommiserate(playerWon, ending) {
   $('result').textContent = playerWon ? '🎉 You win!' : '🤖 Computer wins!';
   $('result').style.color = playerWon ? 'var(--you)' : 'var(--cpu)';
   // The streak only reflects the FIRST result of today's daily game: a later "keep playing" win doesn't add to it.
-  if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay);
+  if (currentDaily && levelsBeaten.length === 0) updateStreak(playerWon, currentDailyDay, ending, level());
   recordResult(playerWon);
   if (playerWon && level() === 'expert') beatImpossible();
   showShare(playerWon, ending);
@@ -277,25 +277,41 @@ const STREAK_KEY = 'wordchain.streak';
 const CONFETTI_COLOURS = ['#e27d62', '#4fae95', '#f2c14e', '#6c8ef5', '#d77fd2'];
 
 // ---------- Daily streak ----------
-// Consecutive days the FIRST daily game was won. Missing a day, or losing it, breaks the streak back to 0/1.
+// Consecutive days the daily game was PLAYED (won or lost, doesn't matter). Only a missed day breaks it.
 let streak = loadStreak();
 
+// A history entry is the exact emoji used for that day, matching the share text: 🏆 or 🎉 for a win,
+// 🧱 / 🏳️ / ⏰ for how a loss happened.
 function loadStreak() {
   try {
     const saved = JSON.parse(localStorage.getItem(STREAK_KEY) || '{}');
-    return { current: +saved.current || 0, longest: +saved.longest || 0, lastDay: +saved.lastDay || 0 };
-  } catch (e) { return { current: 0, longest: 0, lastDay: 0 }; }
+    const history = {};
+    if (saved.history && typeof saved.history === 'object') {
+      for (const [day, entry] of Object.entries(saved.history)) {
+        history[+day] = entry === true ? '🏆' : entry === false ? '🧱' : (entry || '🧱');   // migrate older formats
+      }
+    }
+    return { current: +saved.current || 0, longest: +saved.longest || 0, lastDay: +saved.lastDay || 0, history };
+  } catch (e) { return { current: 0, longest: 0, lastDay: 0, history: {} }; }
 }
 
 function saveStreak() {
   try { localStorage.setItem(STREAK_KEY, JSON.stringify(streak)); } catch (e) { /* private mode: keep in memory only */ }
 }
 
-function updateStreak(won, day) {
-  if (streak.lastDay === day) return;              // today's result is already recorded (shouldn't normally happen)
-  streak.current = won && streak.lastDay === day - 1 && streak.current > 0 ? streak.current + 1 : won ? 1 : 0;
+const LOSS_ICON = { trapped: '🧱', gaveup: '🏳️', timeout: '⏰' };
+
+/** The exact icon the share text would use for this result: 🏆 only for beating Impossible, 🎉 for any other win. */
+const resultIcon = (won, ending, lvl) => won ? (lvl === 'expert' ? '🏆' : '🎉') : (LOSS_ICON[ending] || '🧱');
+
+function updateStreak(won, day, ending, lvl) {
+  if (streak.lastDay === day) return;              // today's game is already recorded (shouldn't normally happen)
+  streak.current = streak.lastDay === day - 1 ? streak.current + 1 : 1;
   streak.longest = Math.max(streak.longest, streak.current);
   streak.lastDay = day;
+  streak.history[day] = resultIcon(won, ending, lvl);
+  // Keep only what the 7-day pattern could ever need, so the stored history never grows without bound.
+  for (const key of Object.keys(streak.history)) if (+key < day - 6) delete streak.history[key];
   saveStreak();
   renderStreak();
 }
@@ -303,12 +319,18 @@ function updateStreak(won, day) {
 function renderStreak() {
   const el = $('streak');
   if (!el) return;
-  if (!streak.current && !streak.longest) { el.hidden = true; return; }
+  if (!streak.current) { el.hidden = true; return; }
   el.hidden = false;
   const days = n => n === 1 ? '1 day' : `${n} days`;
-  el.textContent = streak.current
-    ? `🔥 ${days(streak.current)} in a row` + (streak.longest > streak.current ? ` (best ${days(streak.longest)})` : '')
-    : `No current streak (best ${days(streak.longest)})`;
+  const today = dailyNumber();
+  // The last 7 calendar days, oldest first: the same icon the share text would use for that result, or a blank
+  // square for a day not played.
+  const pattern = Array.from({ length: 7 }, (_, i) => {
+    const day = today - 6 + i;
+    return day in streak.history ? streak.history[day] : '⬜';
+  }).join('');
+  const streakText = `🔥 ${days(streak.current)} in a row` + (streak.longest > streak.current ? ` (best ${days(streak.longest)})` : '');
+  el.textContent = `${pattern}  ${streakText}`;
 }
 
 // Wins and losses per level, kept separately for the daily game and for every other game. Held in memory and saved
@@ -429,7 +451,7 @@ function buildShareText(includeWords) {
   // After "Keep playing", show the climb as a ladder: Medium ✅ → Impossible ❌
   // A loss gets one more emoji for how it happened, right next to the ❌ (or after "beat me" with no ladder):
   // trapped, gave up, or the clock ran out. The verb stays "beat me" either way.
-  const endingEmoji = { trapped: '🧱', gaveup: '🏳️', timeout: '⏰' }[lastResult.ending];
+  const endingEmoji = LOSS_ICON[lastResult.ending];
   const emojiSuffix = endingEmoji ? endingEmoji : '';
   const headline = lastResult.beaten.length
     ? `${playerWon && name === 'Impossible' ? '🏆' : playerWon ? '🎉' : '🤖'} `
