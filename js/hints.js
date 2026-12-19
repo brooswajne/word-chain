@@ -22,13 +22,11 @@ function commonness(w) {
 /** Message listing up to three legal moves, most familiar words first. */
 function couldHavePlayed(current, used) {
   const moves = legalMoves(current, used);
-  if (!moves.length) return 'You were stuck: there really was no move.';
-
   // Never suggest a word that might share a stem with one already played (sparse -> sparser): it's still legal
   // (we only warn, never block, since stem detection isn't reliable enough to risk a false positive) but it's
-  // against the spirit of the rules, so we don't want to tell the player it was a real missed option.
+  // against the spirit of the rules, so a position where that's the only kind of move left counts as stuck too.
   const clean = moves.filter(m => !used.some(u => possiblySameStem(u, m)));
-  if (!clean.length) return 'You were stuck: the only words left shared a stem with one already played.';
+  if (!clean.length) return 'You were stuck: there really was no move.';
 
   const picks = clean.sort((a, b) => familiarity(a) - familiarity(b)).slice(0, 3);
   const unusual = picks.filter(w => familiarity(w) === Infinity);
