@@ -29,9 +29,12 @@ function rareness(word) {
 
 const MIN_RAREST_WORD_LENGTH = 5;   // a short word can score as "rare" just for being an odd letter combo, not a find
 
-// A word the computer wouldn't even consider on Hard - already a generous vocabulary - is rare enough to celebrate,
-// as long as it's not so short that an odd-but-common letter combination could trigger it undeservedly.
-function isWowWorthy(word) { return word.length >= MIN_RAREST_WORD_LENGTH && !VOCAB.hard.has(word); }
+// Celebrate a word only if it's long enough not to be an odd-but-common letter combination, the computer wouldn't
+// use it even on Hard, and it scores as genuinely uncommon (a Hard-list gap alone isn't enough: "boner" is common).
+const WOW_MIN_RARENESS = 75;
+function isWowWorthy(word) {
+  return word.length >= MIN_RAREST_WORD_LENGTH && !VOCAB.hard.has(word) && rareness(word) > WOW_MIN_RARENESS;
+}
 
 function emptyFunStats() { return { rarestWord: null, longestWord: null, bestAvgRareness: null }; }
 let funStats = emptyFunStats();
