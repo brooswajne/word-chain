@@ -17,13 +17,9 @@ let gameOver = false;
 // The difficulty the CURRENT round is actually being played at: set each time the computer is about to move
 // (or the game opens), and only then. The slider itself can be freely changed at any point - by the player,
 // mid-thought, well before they act on it - but a result is always attributed to activeLevel, not to the
-// slider's value at the arbitrary later moment the player happens to give up, time out, or get the reveal.
+// slider's value at the arbitrary later moment the player happens to give up or time out.
 let activeLevel;
 let computerThinking = false;      // true while it's not the player's turn
-let revealTimer = null;            // pending "you're stuck" reveal, cancelled if a new game starts
-let revealDeadline = 0;            // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
-const STUCK_REVEAL_MS = 8000;      // how long the player is left stewing before being told they're stuck (below the
-                                    // shortest turn timer, 10s, so it always lands first)
 // The difficulty slider holds an index into LEVELS.
 const goesFirst = () => document.querySelector('input[name=first]:checked').value === 'me';
 const level = () => LEVELS[+$('level').value].id;
@@ -116,10 +112,12 @@ function stopClock() {
   clearInterval(timerId);
   timerId = null;
   $('clock').textContent = '';
+  clearHint();
 }
 
 function startClock() {
   stopClock();
+  armHint(current, used);
   const seconds = timeLimitSeconds();
   turnLimitUsed = seconds;                          // remembered for the share text (0 = no timer)
   if (!seconds) return;
@@ -130,7 +128,10 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver && !computerThinking) endGame(false, "Time's up! " + couldHavePlayed(current, used), 'timeout', activeLevel);
+      // Running out of time with nothing left to play is being trapped, not being slow.
+      if (!gameOver && !computerThinking) {
+        endGame(false, "Time's up! " + couldHavePlayed(current, used), isStuck(current, used) ? 'trapped' : 'timeout', activeLevel);
+      }
     }
   };
   tick();
@@ -241,8 +242,6 @@ function newGame(daily = false) {
   activeLevel = level();
   gameOver = false;
   computerThinking = false;
-  clearTimeout(revealTimer);
-  revealTimer = null;
 
   $('history').innerHTML = '';
   if (!playerOpens) addToHistory(current, 'cpu');
@@ -266,12 +265,10 @@ function newGame(daily = false) {
 /** `ending`, only set on a loss, is 'trapped' | 'gaveup' | 'timeout': how the game ended, for the share text. */
 // `atLevel` is the difficulty actually in force for this result, captured at the moment it happened - not read
 // live from the slider here, since the player (or a "keep playing" step) may since have moved on to another one,
-// and a loss can land a few seconds after the move that caused it (see the stuck-reveal delay in computerTurn).
+// and a loss can land well after the move that caused it.
 function endGame(playerWon, reason, ending = null, atLevel = level(), alsoBeaten = []) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
-  clearTimeout(revealTimer);
-  revealTimer = null;
   stopClock();
   setPlayerControls(false);
   setStatus(reason);
@@ -542,7 +539,7 @@ async function sendShare(text, button, idleLabel, fallback) {
 const shareResult = () => sendShare(buildShareText($('sharewords').checked), $('sharebtn'), 'Share result', $('sharepreview'));
 const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'Share record', $('recordsharetext'));
 
-/** A brief, sad shake on the board when the reveal lands: "you were already stuck". Skipped if motion is reduced. */
+/** A brief, sad shake on the board when a game is lost. Skipped if motion is reduced. */
 function sadShake() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const board = document.querySelector('.card.board');
@@ -585,7 +582,6 @@ function playerPlays(word) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // the daily word counts as used once the player has moved
   setMessage('');
   stopClock();
-  cancelReveal();      // a stem-match word can still be played from a "stuck" position, so the pending loss is off
   playMove(word, 'you');
   $('input').focus();   // tapping "Play" can blur the box on mobile; take the cursor straight back to it
   const wordRareness = noteWordPlayed(word);
@@ -596,21 +592,6 @@ function playerPlays(word) {
     return;
   }
   computerTurn();
-}
-
-function cancelReveal() {
-  clearTimeout(revealTimer);
-  revealTimer = null;
-}
-
-/** (Re)start the countdown to telling the player they're stuck. */
-function armReveal() {
-  cancelReveal();
-  revealDeadline = Date.now() + STUCK_REVEAL_MS;
-  revealTimer = setTimeout(() => {
-    revealTimer = null;
-    endGame(false, `You're stuck: nothing follows "${current}".`, 'trapped', activeLevel);
-  }, STUCK_REVEAL_MS);
 }
 
 function computerTurn() {
@@ -624,16 +605,6 @@ function computerTurn() {
 
     playMove(pickMove(moves, used, activeLevel), 'cpu');
     computerThinking = false;
-    if (isStuck(current, used)) {
-      // The player isn't told yet: the board stays live, as if they could still find a move (they can't -
-      // that's what stuck means), and the loss lands a little later instead of the instant the game is decided.
-      setStatus('Your move!');
-      setPlayerControls(true);
-      $('input').focus();
-      startClock();
-      armReveal();
-      return;
-    }
     setStatus('Your move!');
     setPlayerControls(true);
     $('input').focus();
@@ -703,8 +674,6 @@ function submitWord(event) {
   const related = used.find(u => possiblySameStem(u, word));
   if (!related) { playerPlays(word); return; }
 
-  if (revealTimer !== null) armReveal();      // don't end the game while they're reading the warning
-
   const verdict = sameStem(related, word) ? 'shares a stem with' : 'might share a stem with';
   askInMessageLine(`⚠ "${word}" ${verdict} "${related}", which was already played.`,
     makeButton('Play it anyway', () => { if (!gameOver && !computerThinking) playerPlays(word); }),
@@ -741,7 +710,11 @@ function startFirstGame() {
 
 $('form').addEventListener('submit', submitWord);
 $('giveup').addEventListener('click', giveUp);
-$('newgame').addEventListener('click', () => newGame());
+$('newgame').addEventListener('click', () => {
+  // Walking away from a position with nothing to play still counts as the loss it is.
+  if (!gameOver && !computerThinking && used.length && isStuck(current, used)) giveUp();
+  newGame();
+});
 $('timelimit').addEventListener('input', showTimeLimit);
 $('level').addEventListener('input', showLevel);
 // Switching who goes first restarts the game if nobody has played yet; otherwise it applies to the next new game.
@@ -751,15 +724,6 @@ for (const radio of document.querySelectorAll('input[name=first]')) {
 showTimeLimit();
 showLevel();
 
-// A backgrounded tab can pause setTimeout entirely; catch up the moment it's visible again, rather than
-// leaving the reveal stuck pending indefinitely.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && revealTimer !== null && Date.now() >= revealDeadline) {
-    clearTimeout(revealTimer);
-    revealTimer = null;
-    endGame(false, `You're stuck: nothing follows "${current}".`, 'trapped', activeLevel);
-  }
-});
 $('resetstats').addEventListener('click', resetRecord);
 $('sharerecord').addEventListener('click', shareRecord);
 for (const radio of document.querySelectorAll('input[name=recordview]')) radio.addEventListener('change', renderRecord);

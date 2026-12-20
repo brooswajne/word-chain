@@ -14,9 +14,6 @@ let lastResult = null;                 // set when a game ends, read by the shar
 let longestWord = '';                  // the longest word played so far this game - the main goal
 let startingBestChain = 0;             // this game's book's longest chain, as of when the game began
 let startingBestWordLen = 0;           // ...and its longest word's length, as of when the game began
-let revealTimer = null;
-let revealDeadline = 0;        // wall-clock time the reveal is due, in case the tab's timers get throttled/paused
-const STUCK_REVEAL_MS = 8000;
 const MILESTONE_LEN = 8;     // a word this long or longer gets the confetti/trophy treatment, same game or not
 let reachedMilestone = false;  // true once this game has already celebrated a milestone word (only fires once)
 
@@ -36,10 +33,12 @@ function stopClock() {
   clearInterval(timerId);
   timerId = null;
   $('clock').textContent = '';
+  clearHint();
 }
 
 function startClock() {
   stopClock();
+  armHint(current, used);
   const seconds = timeLimitSeconds();
   if (!seconds) return;
   const deadline = Date.now() + seconds * 1000;
@@ -49,7 +48,8 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver) endGame(`Time's up! ${pathToLonger(used, longestWord.length)}`.trim(), 'timeout');
+      // Running out of time with nothing left to play is being trapped, not being slow.
+      if (!gameOver) endGame(`Time's up! ${pathToLonger(used, longestWord.length)}`.trim(), isStuck(current, used) ? 'trapped' : 'timeout');
     }
   };
   tick();
@@ -419,8 +419,7 @@ function newGame(daily = false) {
   const book = currentDaily ? record.daily : record.other;
   startingBestChain = book.bestChain;
   startingBestWordLen = book.bestWord.length;
-  clearTimeout(revealTimer);
-  revealTimer = null;
+  stopClock();
   $('history').innerHTML = '';
   if (!playerPicks) addToHistory(current);
   setHeadline('');
@@ -439,8 +438,6 @@ function endGame(reason, ending) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
   gameOver = true;
   stopClock();
-  clearTimeout(revealTimer);
-  revealTimer = null;
   setPlayerControls(false);
   const score = used.length - 1;
   const isBestWord = longestWord.length > startingBestWordLen;
@@ -465,7 +462,6 @@ function playWord(word) {
   if (currentDaily) markDailyPlayed(currentDailyDay);
   gameTouched = true;
   stopClock();
-  cancelReveal();      // a stem-match word can still be played from a "stuck" position, so the pending loss is off
   current = word;
   used.push(word);
   addToHistory(word);
@@ -478,30 +474,8 @@ function playWord(word) {
   liveUpdateBestWord(word);
   const wordRareness = noteWordPlayed(word);
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
-  if (isStuck(current, used)) {
-    // Don't reveal it the instant it happens: let the board sit live for a beat, as if a move might still turn up.
-    setStatus('Keep going!');
-    startClock();
-    armReveal();
-    return;
-  }
   setStatus('Keep going!');
   startClock();
-}
-
-function cancelReveal() {
-  clearTimeout(revealTimer);
-  revealTimer = null;
-}
-
-/** (Re)start the countdown to telling the player they're stuck. */
-function armReveal() {
-  cancelReveal();
-  revealDeadline = Date.now() + STUCK_REVEAL_MS;
-  revealTimer = setTimeout(() => {
-    revealTimer = null;
-    endGame(`You're stuck: nothing follows "${current}". ${pathToLonger(used, longestWord.length)}`.trim(), 'trapped');
-  }, STUCK_REVEAL_MS);
 }
 
 function submitWord(event) {
@@ -521,8 +495,6 @@ function submitWord(event) {
 
   const related = used.find(u => possiblySameStem(u, word));
   if (!related) { setMessage(''); playWord(word); return; }
-
-  if (revealTimer !== null) armReveal();      // don't end the game while they're reading the warning
 
   const verdict = sameStem(related, word) ? 'shares a stem with' : 'might share a stem with';
   askInMessageLine(`⚠ "${word}" ${verdict} "${related}", which was already played.`,
@@ -596,7 +568,11 @@ const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'S
 
 $('form').addEventListener('submit', submitWord);
 $('giveup').addEventListener('click', giveUp);
-$('newgame').addEventListener('click', () => newGame(false));
+$('newgame').addEventListener('click', () => {
+  // Walking away from a position with nothing to play still ends the game properly, so it goes in the record.
+  if (!gameOver && used.length && isStuck(current, used)) giveUp();
+  newGame(false);
+});
 $('sharewords').addEventListener('change', updateSharePreview);
 $('sharebtn').addEventListener('click', shareResult);
 $('sharerecord').addEventListener('click', shareRecord);
@@ -607,16 +583,6 @@ document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListen
   // Nothing played yet this game? Switch the board over right away, instead of waiting for "New game".
   if (!currentDaily && !gameTouched && !gameOver) newGame(false);
 }));
-
-// A backgrounded tab can pause setTimeout entirely; catch up the moment it's visible again, rather than
-// leaving the reveal stuck pending indefinitely.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && revealTimer !== null && Date.now() >= revealDeadline) {
-    clearTimeout(revealTimer);
-    revealTimer = null;
-    endGame(`You're stuck: nothing follows "${current}". ${pathToLonger(used, longestWord.length)}`.trim(), 'trapped');
-  }
-});
 
 loadRecord();
 // Open the record on the daily tab if there are daily games, otherwise on all games.

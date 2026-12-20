@@ -100,3 +100,32 @@ function pathToLonger(used, best) {
   }
   return '';
 }
+
+// ---------- The idle hint ----------
+// After a while without a move, say how many words could be played. With none left the game doesn't end by itself:
+// the player presses "I'm stuck" (or runs out of time), and either way it counts as being trapped.
+const HINT_AFTER_MS = 8000;      // below the shortest turn timer (10s), so the hint always shows first
+let hintTimer = null;
+
+function hintText(count) {
+  if (!count) return '💡 There are no words you can play. Press "I\'m stuck" to finish.';
+  return count === 1 ? '💡 There is 1 word you can play.' : `💡 There are ${count} words you can play.`;
+}
+
+function clearHint() {
+  clearTimeout(hintTimer);
+  hintTimer = null;
+  const box = document.getElementById('hint');
+  box.hidden = true;
+  box.textContent = '';
+}
+
+/** Start waiting afresh: call when it becomes the player's turn. */
+function armHint(current, used) {
+  clearHint();
+  hintTimer = setTimeout(() => {
+    const box = document.getElementById('hint');
+    box.textContent = hintText(cleanMoves(current, used).length);
+    box.hidden = false;
+  }, HINT_AFTER_MS);
+}
