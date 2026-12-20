@@ -451,9 +451,11 @@ function buildRecordShareText() {
       .map(({ id, name }) => `${name} ${book[id].w}-${book[id].l}`).join(', ');
     return `${title}: ${total.w} won, ${total.l} lost (${perLevel})`;
   };
+  // Only the view that's selected on the record panel: its games, not both.
+  const daily = recordView() === 'daily';
   const lines = ['Word Chain: my record',
-    section('Daily word', record.daily) || 'Daily word: no games yet',
-    section('All games', allGames()) || 'All games: no games yet',
+    daily ? (section('Daily word', record.daily) || 'Daily word: no games yet')
+          : (section('All games', allGames()) || 'All games: no games yet'),
     streakLine(),
     ...funStatsLines(),
     '', 'Can you beat it? ' + SHARE_URL].filter(line => line !== null);
