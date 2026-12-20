@@ -204,6 +204,14 @@ function updateStarterOption() {
   const unlocked = lastDailyPlayed() === dailyNumber();
   $('startersetting').hidden = !unlocked;
   if (!unlocked) document.querySelector('input[name="starter"][value="random"]').checked = true;
+  showStarterHint();
+}
+
+/** The line under the starting-word choice describes whichever option is selected. */
+function showStarterHint() {
+  $('starterhint').textContent = chooseOwnStarter()
+    ? 'Pick your own 3-letter word to start from.'
+    : 'The computer picks a random 3-letter word to start from.';
 }
 
 // ---------- The daily word ----------
@@ -581,6 +589,7 @@ document.querySelectorAll('input[name="recordview"]').forEach(r => r.addEventLis
 $('timelimit').addEventListener('input', showTimeLimit);
 document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', () => {
   // Nothing played yet this game? Switch the board over right away, instead of waiting for "New game".
+  showStarterHint();
   if (!currentDaily && !gameTouched && !gameOver) newGame(false);
 }));
 
