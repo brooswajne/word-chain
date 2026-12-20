@@ -49,7 +49,7 @@ function startClock() {
     $('clock').style.color = left <= 5 ? 'var(--cpu)' : 'var(--ink)';
     if (left === 0) {
       stopClock();
-      if (!gameOver) endGame("Time's up! " + couldHavePlayed(current, used), 'timeout');
+      if (!gameOver) endGame(`Time's up! ${pathToLonger(used, longestWord.length)}`.trim(), 'timeout');
     }
   };
   tick();
@@ -500,7 +500,7 @@ function armReveal() {
   revealDeadline = Date.now() + STUCK_REVEAL_MS;
   revealTimer = setTimeout(() => {
     revealTimer = null;
-    endGame(`You're stuck: nothing follows "${current}".`, 'trapped');
+    endGame(`You're stuck: nothing follows "${current}". ${pathToLonger(used, longestWord.length)}`.trim(), 'trapped');
   }, STUCK_REVEAL_MS);
 }
 
@@ -533,9 +533,9 @@ function submitWord(event) {
 function giveUp() {
   if (gameOver) return;
   if (!used.length) { setMessage('Type any 3-letter word to get things started.'); return; }
-  const message = couldHavePlayed(current, used);
-  const ending = message.startsWith('You could have played') ? 'gaveup' : 'trapped';
-  endGame(message, ending);
+  const ending = isStuck(current, used) ? 'trapped' : 'gaveup';
+  const opening = ending === 'trapped' ? 'You were stuck: there really was no move.' : '';
+  endGame(`${opening} ${pathToLonger(used, longestWord.length) || couldHavePlayed(current, used)}`.trim(), ending);
 }
 
 // ---------- Sharing ----------
@@ -614,7 +614,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && revealTimer !== null && Date.now() >= revealDeadline) {
     clearTimeout(revealTimer);
     revealTimer = null;
-    endGame(`You're stuck: nothing follows "${current}".`, 'trapped');
+    endGame(`You're stuck: nothing follows "${current}". ${pathToLonger(used, longestWord.length)}`.trim(), 'trapped');
   }
 });
 

@@ -41,3 +41,62 @@ function couldHavePlayed(current, used) {
   if (unusual.length) message += '   (* an unusual word)';
   return message;
 }
+
+// ---------- Solo mode: a path to a longer word ----------
+const PATH_STEPS = 6;       // the most moves a suggested path may take
+const PATH_BREADTH = 150;   // most words carried into the next step, to keep the search quick on a phone
+
+/** Shortest paths from the end of `chain` to words longer than `base` letters, as { length: path }.
+ * Each step is a clean move (see cleanMoves), familiar words tried first. */
+function longerPaths(chain, base, familiarOnly, clashMemo) {
+  const found = {};
+  const seen = new Set(chain);
+  // Comparing stems is the slow part, and backtracking asks about the same pairs again, so remember the answers.
+  const clash = (u, w) => {
+    const key = `${u} ${w}`;
+    if (!clashMemo.has(key)) clashMemo.set(key, possiblySameStem(u, w));
+    return clashMemo.get(key);
+  };
+  let frontier = [[chain[chain.length - 1]]];
+  for (let step = 0; step < PATH_STEPS && frontier.length && !found[base + 2]; step++) {
+    const next = [];
+    for (const path of frontier) {
+      if (next.length >= PATH_BREADTH) break;
+      const moves = neighbours(path[path.length - 1])
+        .filter(w => !seen.has(w) && !(familiarOnly && familiarity(w) === Infinity))
+        .sort((a, b) => familiarity(a) - familiarity(b));
+      for (const w of moves) {
+        if (chain.some(u => clash(u, w)) || path.slice(1).some(u => clash(u, w))) continue;
+        seen.add(w);
+        const longer = path.concat(w);
+        if (w.length > base && !found[w.length]) found[w.length] = longer;
+        next.push(longer);
+      }
+    }
+    frontier = next;
+  }
+  return found;
+}
+
+/**
+ * Message showing how the game could have led to a word longer than `best` letters (two longer if it can, else one).
+ * Starts from the current word; if nothing leads on from there, from the latest earlier word that does.
+ * Everyday words are preferred: unusual ones are only used if no everyday path exists. Returns '' if there is no path.
+ */
+function pathToLonger(used, best) {
+  const clashMemo = new Map();
+  for (const familiarOnly of [true, false]) {
+    for (let end = used.length; end > 0; end--) {
+      const chain = used.slice(0, end);
+      const base = Math.max(best, end === used.length ? chain[end - 1].length : 0);
+      const found = longerPaths(chain, base, familiarOnly, clashMemo);
+      const path = found[base + 2] || found[base + 1];
+      if (!path) continue;
+      const unusual = path.slice(1).filter(w => familiarity(w) === Infinity);
+      const steps = path.map((w, i) => (i && unusual.includes(w) ? w + '*' : w)).join(' → ');
+      const lead = end === used.length ? 'You could have reached' : `Going another way from "${chain[end - 1]}", you could have reached`;
+      return `${lead} ${path[path.length - 1].length} letters: ${steps}` + (unusual.length ? '   (* an unusual word)' : '');
+    }
+  }
+  return '';
+}
