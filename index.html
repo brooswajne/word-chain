@@ -129,7 +129,20 @@
 <script>window.FUNSTATS_NAMESPACE = 'vs';</script>
 <script src="js/funstats.js?v=7"></script>
 <script src="js/ai.js?v=60"></script>
-<script src="js/game.js?v=68"></script>
+<script src="js/game.js?v=69"></script>
 <script data-goatcounter="https://wordchain.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script>
+/* Switching mode is a page change: keep the scroll position so the new mode opens where you were. */
+(function () {
+  const KEY = 'wordchain.switchScroll';
+  try {
+    const saved = sessionStorage.getItem(KEY);
+    if (saved !== null) { sessionStorage.removeItem(KEY); window.scrollTo(0, +saved); }
+    document.querySelectorAll('.mode-switch a').forEach(a => a.addEventListener('click', () => {
+      sessionStorage.setItem(KEY, String(window.scrollY));
+    }));
+  } catch (e) { /* storage blocked: the page just opens at the top, as before */ }
+})();
+</script>
 </body>
 </html>

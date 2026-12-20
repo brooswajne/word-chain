@@ -543,7 +543,9 @@ function buildShareText(includeWords) {
 }
 
 function buildRecordShareText() {
-  const lines = ['Word Chain Solo: my record', `Daily word: ${bookLine(record.daily)}`, `All games: ${bookLine(allGames())}`,
+  // Only the view that's selected on the record panel: its games, not both.
+  const daily = document.querySelector('input[name="recordview"]:checked').value === 'daily';
+  const lines = ['Word Chain Solo: my record', daily ? `Daily word: ${bookLine(record.daily)}` : `All games: ${bookLine(allGames())}`,
     funStats.rarestWord ? `Rarest word: "${funStats.rarestWord.word}" (${funStats.rarestWord.rareness}/100)` : null, streakLine()];
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.filter(line => line !== null).join('\n');
