@@ -485,10 +485,14 @@ function showShare(playerWon, ending, atLevel = level()) {
   updateSharePreview();
 }
 
-/** The text that would be shared: the result and game length, optionally the flow of words, and the link. */
-function buildShareText(includeWords) {
-  const chips = [...document.querySelectorAll('#history .chip')];
-  const count = chips.length;
+/** The text that would be shared: the result and game length, whichever words are ticked, and the link. */
+function buildShareText() {
+  const flow = [...document.querySelectorAll('#history .chip')].map(chip => chip.textContent);
+  const count = flow.length;
+  const first = $('sharefirst').checked ? flow[0].toUpperCase() : '';
+  // With no moves made the final word is just the starting word, which has its own tick box.
+  const last = $('sharelast').checked && count > 1 ? flow[count - 1].toUpperCase() : '';
+  const withLast = last ? ` with ${last}` : '';
   const { playerWon, levelName: name } = lastResult;
   const limit = lastResult.turnLimit ? ` (${formatSeconds(lastResult.turnLimit)} turns)` : '';
   const words = (count === 1 ? '1 word' : `${count} words`) + limit;
@@ -497,17 +501,20 @@ function buildShareText(includeWords) {
   // trapped, gave up, or the clock ran out. The verb stays "beat me" either way.
   const endingEmoji = LOSS_ICON[lastResult.ending];
   const emojiSuffix = endingEmoji ? endingEmoji : '';
+  const finalMark = playerWon ? '✅' : '❌' + emojiSuffix;
   const headline = lastResult.beaten.length
     ? `${playerWon && name === 'Impossible' ? '🏆' : playerWon ? '🎉' : '🤖'} `
-      + [...lastResult.beaten.map(n => `${n} ✅`), `${name} ${playerWon ? '✅' : '❌' + emojiSuffix}`].join(' → ')
+      + [...lastResult.beaten.map(n => `${n} ✅`), `${name} ${last ? `(${last} ${finalMark})` : finalMark}`].join(' → ')
       + `, ${words}${playerWon ? '!' : ''}`
     : playerWon
-      ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}!`
-      : `🤖 ${name} beat me in ${words}${endingEmoji ? ' ' + endingEmoji : ''}`;
-  const lines = [lastResult.daily ? `Word Chain, daily word (${lastResult.daily})` : 'Word Chain', headline];
-  if (includeWords) {
+      ? `${name === 'Impossible' ? '🏆' : '🎉'} I beat ${name} in ${words}${withLast}!`
+      : `🤖 ${name} beat me in ${words}${withLast}${endingEmoji ? ' ' + endingEmoji : ''}`;
+  const title = lastResult.daily
+    ? `Word Chain, daily word (${lastResult.daily}${first && `: ${first}`})`
+    : `Word Chain${first && `, starting word ${first}`}`;
+  const lines = [title, headline];
+  if ($('sharewords').checked) {
     // The word flow ends with the ending emoji too, as if it were the next (unplayable) entry.
-    const flow = chips.map(chip => chip.textContent);
     if (!playerWon && endingEmoji) flow.push(endingEmoji);
     lines.push(flow.join(' → '));
   }
@@ -516,7 +523,7 @@ function buildShareText(includeWords) {
 }
 
 function updateSharePreview() {
-  if (lastResult) $('sharepreview').textContent = buildShareText($('sharewords').checked);
+  if (lastResult) $('sharepreview').textContent = buildShareText();
 }
 
 /** Share `text` through the phone's share sheet, or copy it. If neither is allowed, reveal it selected in `fallback`. */
@@ -538,7 +545,7 @@ async function sendShare(text, button, idleLabel, fallback) {
   }
 }
 
-const shareResult = () => sendShare(buildShareText($('sharewords').checked), $('sharebtn'), 'Share result', $('sharepreview'));
+const shareResult = () => sendShare(buildShareText(), $('sharebtn'), 'Share result', $('sharepreview'));
 const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'Share record', $('recordsharetext'));
 
 /** A brief, sad shake on the board when a game is lost. Skipped if motion is reduced. */
@@ -732,7 +739,7 @@ for (const radio of document.querySelectorAll('input[name=recordview]')) radio.a
 // Open the record on the daily tab if there are daily games, otherwise on all games.
 document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w + totalFor(record.daily).l ? 'daily' : 'all'}]`).checked = true;
 $('sharebtn').addEventListener('click', shareResult);
-$('sharewords').addEventListener('change', updateSharePreview);
+for (const id of ['sharefirst', 'sharelast', 'sharewords']) $(id).addEventListener('change', updateSharePreview);
 renderRecord();
 renderStreak();
 // On small screens start with the rules folded away so the game is on screen.

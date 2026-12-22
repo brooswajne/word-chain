@@ -527,14 +527,21 @@ function showShare(score, ending, isBestWord) {
   updateSharePreview();
 }
 
-function buildShareText(includeWords) {
+function buildShareText() {
   const { score, ending, isBestWord, longestWord, daily } = lastResult;
   const icon = LOSS_ICON[ending] || '🧱';
+  const flow = [...document.querySelectorAll('#history .chip')].map(c => c.textContent);
+  const first = $('sharefirst').checked ? flow[0].toUpperCase() : '';
+  // With no moves made the final word is just the starting word, which has its own tick box.
+  const last = $('sharelast').checked && flow.length > 1 ? flow[flow.length - 1].toUpperCase() : '';
   const wordPart = longestWord ? `"${longestWord}" (${longestWord.length})` : `${score === 1 ? '1 word' : score + ' words'}`;
-  const headline = `🧠 ${wordPart}${isBestWord ? ' - new best!' : ''} ${icon}`;
-  const lines = [daily ? `Word Chain Solo, daily word (${daily})` : 'Word Chain Solo', headline];
-  if (includeWords) {
-    const flow = [...document.querySelectorAll('#history .chip')].map(c => c.textContent);
+  const lastPart = last && `${isBestWord ? ' Ended' : ', ended'} on ${last}`;
+  const headline = `🧠 ${wordPart}${isBestWord ? ' - new best!' : ''}${lastPart} ${icon}`;
+  const title = daily
+    ? `Word Chain Solo, daily word (${daily}${first && `: ${first}`})`
+    : `Word Chain Solo${first && `, starting word ${first}`}`;
+  const lines = [title, headline];
+  if ($('sharewords').checked) {
     flow.push(icon);
     lines.push(flow.join(' → '));
   }
@@ -552,7 +559,7 @@ function buildRecordShareText() {
 }
 
 function updateSharePreview() {
-  if (lastResult) $('sharepreview').textContent = buildShareText($('sharewords').checked);
+  if (lastResult) $('sharepreview').textContent = buildShareText();
 }
 
 async function sendShare(text, button, idleLabel, fallback) {
@@ -573,7 +580,7 @@ async function sendShare(text, button, idleLabel, fallback) {
   }
 }
 
-const shareResult = () => sendShare(buildShareText($('sharewords').checked), $('sharebtn'), 'Share result', $('sharepreview'));
+const shareResult = () => sendShare(buildShareText(), $('sharebtn'), 'Share result', $('sharepreview'));
 const shareRecord = () => sendShare(buildRecordShareText(), $('sharerecord'), 'Share record', $('recordsharetext'));
 
 $('form').addEventListener('submit', submitWord);
@@ -583,7 +590,7 @@ $('newgame').addEventListener('click', () => {
   if (!gameOver && used.length && isStuck(current, used)) giveUp();
   newGame(false);
 });
-$('sharewords').addEventListener('change', updateSharePreview);
+for (const id of ['sharefirst', 'sharelast', 'sharewords']) $(id).addEventListener('change', updateSharePreview);
 $('sharebtn').addEventListener('click', shareResult);
 $('sharerecord').addEventListener('click', shareRecord);
 $('resetstats').addEventListener('click', resetRecord);

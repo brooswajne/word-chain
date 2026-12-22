@@ -201,6 +201,7 @@ button.small { min-height: 36px; padding: 4px 14px; font-size: 14px; }
 .share { margin-top: 12px; text-align: left; }
 .share-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .share-row button { flex: none; }
+.share-options { display: grid; justify-items: start; margin-top: 6px; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 15px; }
 .check input { width: 20px; height: 20px; accent-color: var(--you); margin: 0; }
 .share-preview {
