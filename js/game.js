@@ -739,6 +739,10 @@ for (const radio of document.querySelectorAll('input[name=recordview]')) radio.a
 // Open the record on the daily tab if there are daily games, otherwise on all games.
 document.querySelector(`input[name=recordview][value=${totalFor(record.daily).w + totalFor(record.daily).l ? 'daily' : 'all'}]`).checked = true;
 $('sharebtn').addEventListener('click', shareResult);
+$('sharetoggle').addEventListener('click', () => {
+  $('shareoptions').hidden = !$('shareoptions').hidden;
+  $('sharetoggle').setAttribute('aria-expanded', String(!$('shareoptions').hidden));
+});
 for (const id of ['sharefirst', 'sharelast', 'sharewords']) $(id).addEventListener('change', updateSharePreview);
 renderRecord();
 renderStreak();

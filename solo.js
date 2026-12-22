@@ -592,6 +592,10 @@ $('newgame').addEventListener('click', () => {
 });
 for (const id of ['sharefirst', 'sharelast', 'sharewords']) $(id).addEventListener('change', updateSharePreview);
 $('sharebtn').addEventListener('click', shareResult);
+$('sharetoggle').addEventListener('click', () => {
+  $('shareoptions').hidden = !$('shareoptions').hidden;
+  $('sharetoggle').setAttribute('aria-expanded', String(!$('shareoptions').hidden));
+});
 $('sharerecord').addEventListener('click', shareRecord);
 $('resetstats').addEventListener('click', resetRecord);
 document.querySelectorAll('input[name="recordview"]').forEach(r => r.addEventListener('change', renderRecord));

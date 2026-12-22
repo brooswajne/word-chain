@@ -54,8 +54,9 @@
     <div class="share" id="share" hidden>
       <div class="share-row">
         <button id="sharebtn" type="button">Share result</button>
+        <button id="sharetoggle" type="button" aria-label="Choose which words to share" aria-expanded="false" aria-controls="shareoptions"></button>
       </div>
-      <div class="share-options">
+      <div class="share-options" id="shareoptions" hidden>
         <label class="check"><input type="checkbox" id="sharefirst"> <span>Include starting word</span></label>
         <label class="check"><input type="checkbox" id="sharelast" checked> <span>Include final word</span></label>
         <label class="check"><input type="checkbox" id="sharewords"> <span>Include full chain</span></label>
