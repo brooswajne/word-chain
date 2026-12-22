@@ -22,9 +22,11 @@ const scenes = {
   'vs-loss': ['index.html', async p => { await play(p, await next(p)); await myTurn(p); await p.click('#giveup'); await p.waitForTimeout(800); }],
   'vs-win': ['index.html', async p => { await p.evaluate(() => { computerMoves = () => []; }); await play(p, await next(p)); await p.waitForFunction(() => document.querySelector('#result').textContent); await p.waitForTimeout(300); }],
   'vs-hint': ['index.html', async p => p.waitForSelector('#hint:not([hidden])', { timeout: 12000 })],
+  'vs-share-options': ['index.html', async p => { await play(p, await next(p)); await myTurn(p); await p.click('#giveup'); await p.click('#sharetoggle'); await p.waitForTimeout(800); }],
   'solo-start': ['solo.html', async () => {}],
   'solo-midgame': ['solo.html', async p => { for (let i = 0; i < 4; i++) await play(p, await next(p)); }],
   'solo-end': ['solo.html', async p => { for (let i = 0; i < 4; i++) await play(p, await next(p)); await p.click('#giveup'); await p.waitForTimeout(800); }],
+  'solo-share-options': ['solo.html', async p => { for (let i = 0; i < 4; i++) await play(p, await next(p)); await p.click('#giveup'); await p.click('#sharetoggle'); await p.waitForTimeout(800); }],
 };
 const views = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light' },
