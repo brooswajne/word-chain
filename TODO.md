@@ -1,0 +1,9 @@
+# Ideas
+
+Rough list; each is scoped together before any code is written. One idea = one small PR (or several).
+
+- [ ] Share button can include first / last / all words
+- [ ] Daily puzzle remains even when completed
+- [ ] Stats track "carried over" wins separately
+- [ ] More detailed stats for rarest / longest word
+- [ ] Design tweaks (only after the feature changes)
