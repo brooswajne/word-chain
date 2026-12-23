@@ -32,6 +32,19 @@ Needs Playwright with Chromium. Look at the images: "ok" only means no errors or
 change introduces a new state. Chromium only, so Safari and real phone keyboards need checking by hand.
 The script blocks GoatCounter; never let testing count as visits to the real site.
 
+## Playable previews
+
+A private artifact lets the human try a change on any device before the PR:
+
+    python3 tools/preview.py worktrees/<topic> screenshots/preview-<topic> "<what is being tried out>"
+
+1. Commit first: the script copies the last commit. It strips GoatCounter and the search tags; never publish the raw branch.
+2. Publish every file it lists, at the same paths, with the artifacts `publish_files` tool (read its `pages` guide
+   first). Keep `data/ESDB-COPYRIGHT.txt`: the word list's licence needs it. To update a preview, republish to the same artifact.
+3. Artifacts start private. Don't put their links in this public repo.
+4. Say what can't be tested there: the phone share sheet and "Reset record" (`confirm()`) are blocked.
+   Links between the two modes haven't been confirmed to work in the viewer.
+
 ## The code
 - Plain HTML/CSS/JS, no build. Scripts share globals, so load order in the HTML matters.
 - `js/` is shared, except `js/game.js` and `js/ai.js` (vs computer). Solo is `solo.html` + `solo.js`.
