@@ -485,13 +485,15 @@ function showShare(playerWon, ending, atLevel = level()) {
   updateSharePreview();
 }
 
-/** The text that would be shared: the result and game length, whichever words are ticked, and the link. */
-function buildShareText() {
-  const flow = [...document.querySelectorAll('#history .chip')].map(chip => chip.textContent);
-  const count = flow.length;
-  const first = $('sharefirst').checked ? flow[0].toUpperCase() : '';
-  // With no moves made the final word is just the starting word, which has its own tick box.
-  const last = $('sharelast').checked && count > 1 ? flow[count - 1].toUpperCase() : '';
+/**
+ * The text that would be shared: the result, game length, and the link.
+ * Optionally includes part of, or the entire word chain.
+ */
+function buildShareTextWith({ includeFirstWord, includeLastWord, includeFullChain }) {
+  const chips = [...document.querySelectorAll('#history .chip')];
+  const count = chips.length;
+  const first = includeFirstWord ? used[0].toUpperCase() : '';
+  const last = includeLastWord && used.length > 1 ? used[used.length - 1].toUpperCase() : '';
   const withLast = last ? ` with ${last}` : '';
   const { playerWon, levelName: name } = lastResult;
   const limit = lastResult.turnLimit ? ` (${formatSeconds(lastResult.turnLimit)} turns)` : '';
@@ -513,14 +515,22 @@ function buildShareText() {
     ? `Word Chain, daily word (${lastResult.daily}${first && `: ${first}`})`
     : `Word Chain${first && `, starting word ${first}`}`;
   const lines = [title, headline];
-  if ($('sharewords').checked) {
+  if (includeFullChain) {
     // The word flow ends with the ending emoji too, as if it were the next (unplayable) entry.
+    const flow = chips.map(chip => chip.textContent);
     if (!playerWon && endingEmoji) flow.push(endingEmoji);
     lines.push(flow.join(' → '));
   }
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.join('\n');
 }
+
+/** The share text with whichever options are ticked. */
+const buildShareText = () => buildShareTextWith({
+  includeFirstWord: $('sharefirst').checked,
+  includeLastWord: $('sharelast').checked,
+  includeFullChain: $('sharewords').checked,
+});
 
 function updateSharePreview() {
   if (lastResult) $('sharepreview').textContent = buildShareText();

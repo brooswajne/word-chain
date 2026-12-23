@@ -527,13 +527,11 @@ function showShare(score, ending, isBestWord) {
   updateSharePreview();
 }
 
-function buildShareText() {
+function buildShareTextWith({ includeFirstWord, includeLastWord, includeFullChain }) {
   const { score, ending, isBestWord, longestWord, daily } = lastResult;
   const icon = LOSS_ICON[ending] || '🧱';
-  const flow = [...document.querySelectorAll('#history .chip')].map(c => c.textContent);
-  const first = $('sharefirst').checked ? flow[0].toUpperCase() : '';
-  // With no moves made the final word is just the starting word, which has its own tick box.
-  const last = $('sharelast').checked && flow.length > 1 ? flow[flow.length - 1].toUpperCase() : '';
+  const first = includeFirstWord ? used[0].toUpperCase() : '';
+  const last = includeLastWord && used.length > 1 ? used[used.length - 1].toUpperCase() : '';
   const wordPart = longestWord ? `"${longestWord}" (${longestWord.length})` : `${score === 1 ? '1 word' : score + ' words'}`;
   const lastPart = last && `${isBestWord ? ' Ended' : ', ended'} on ${last}`;
   const headline = `🧠 ${wordPart}${isBestWord ? ' - new best!' : ''}${lastPart} ${icon}`;
@@ -541,7 +539,8 @@ function buildShareText() {
     ? `Word Chain Solo, daily word (${daily}${first && `: ${first}`})`
     : `Word Chain Solo${first && `, starting word ${first}`}`;
   const lines = [title, headline];
-  if ($('sharewords').checked) {
+  if (includeFullChain) {
+    const flow = [...document.querySelectorAll('#history .chip')].map(c => c.textContent);
     flow.push(icon);
     lines.push(flow.join(' → '));
   }
@@ -557,6 +556,13 @@ function buildRecordShareText() {
   lines.push('', 'Can you beat it? ' + SHARE_URL);
   return lines.filter(line => line !== null).join('\n');
 }
+
+/** The share text with whichever options are ticked. */
+const buildShareText = () => buildShareTextWith({
+  includeFirstWord: $('sharefirst').checked,
+  includeLastWord: $('sharelast').checked,
+  includeFullChain: $('sharewords').checked,
+});
 
 function updateSharePreview() {
   if (lastResult) $('sharepreview').textContent = buildShareText();
