@@ -1,6 +1,6 @@
 // Plays through the game and screenshots each situation. Usage: node tools/shoot.js <outdir> [site-dir] [name-filter]
-// Exits 1 on a JS error, a stuck scene or sideways overflow. The daily word depends on today's date, so
-// take "before" and "after" shots on the same day.
+// Exits 1 on a JS error, a stuck scene or sideways overflow. The date is pinned,
+// because the daily word changes with it and some words end the scripted games early.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const [out, repo = path.join(__dirname, '..'), filter = ''] = process.argv.slice(2);
@@ -44,6 +44,7 @@ const views = {
     await c.addInitScript(() => { let x = 7; Math.random = () => (x = (x * 16807) % 2147483647) / 2147483647; });  // repeatable games
     const p = await c.newPage(), errs = [];
     p.setDefaultTimeout(12000);
+    await p.clock.setFixedTime(new Date('2026-12-22T12:00:00'));   // timers still run
     p.on('pageerror', e => errs.push(e.message));
     try { await p.goto(base + page, { waitUntil: 'load' }); await act(p); } catch (e) { errs.push(e.message); }
     await p.screenshot({ path: path.join(out, name + '.png'), fullPage: true });

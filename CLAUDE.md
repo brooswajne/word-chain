@@ -43,7 +43,7 @@ A private artifact lets the human try a change on any device before the PR:
    first). Keep `data/ESDB-COPYRIGHT.txt`: the word list's licence needs it. To update a preview, republish to the same artifact.
 3. Artifacts start private. Don't put their links in this public repo.
 4. Say what can't be tested there: the phone share sheet and "Reset record" (`confirm()`) are blocked.
-   Links between the two modes haven't been confirmed to work in the viewer.
+   Switching between the two modes works.
 
 ## The code
 - Plain HTML/CSS/JS, no build. Scripts share globals, so load order in the HTML matters.
