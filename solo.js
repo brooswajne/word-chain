@@ -444,15 +444,21 @@ function newGame(daily = false) {
 
 function endGame(reason, ending) {
   if (currentDaily) markDailyPlayed(currentDailyDay);     // ...or if the game ended without a move (time ran out, gave up)
+  recordResult(used.length - 1, longestWord.length);
+  if (currentDaily) updateStreak(currentDailyDay, longestWord.length);
+  showResult(reason, ending);
+  sadShake();   // every solo game ends this way - there's no win state to celebrate instead
+  saveDailyGame({ reason, ending });
+}
+
+function showResult(reason, ending) {
   gameOver = true;
   stopClock();
   setPlayerControls(false);
   const score = used.length - 1;
   const isBestWord = longestWord.length > startingBestWordLen;
   const isBestChain = score > startingBestChain;
-  recordResult(score, longestWord.length);
   $('dailycta').hidden = !currentDaily;
-  if (currentDaily) updateStreak(currentDailyDay, longestWord.length);
   setStatus(reason);
   const main = longestWord
     ? `🧠 "${longestWord}" (${longestWord.length} letters)`
@@ -461,7 +467,6 @@ function endGame(reason, ending) {
   if (isBestWord) subParts.push('New longest word!');
   if (isBestChain) subParts.push(`Longest chain yet: ${score}`);
   setHeadline(main, subParts.join(' · '));
-  sadShake();   // every solo game ends this way - there's no win state to celebrate instead
   updateScoreLine();
   showShare(score, ending, isBestWord);
 }
@@ -484,6 +489,7 @@ function playWord(word) {
   if (isWowWorthy(word)) wowReaction(word, wordRareness);
   setStatus('Keep going!');
   startClock();
+  saveDailyGame();
 }
 
 function submitWord(event) {
@@ -516,6 +522,48 @@ function giveUp() {
   const ending = isStuck(current, used) ? 'trapped' : 'gaveup';
   const opening = ending === 'trapped' ? 'You were stuck: there really was no move.' : '';
   endGame(`${opening} ${pathToLonger(used, longestWord.length) || couldHavePlayed(current, used)}`.trim(), ending);
+}
+
+// ---------- Coming back to today's daily game ----------
+// The daily game is saved as it goes, so reloading the page returns to it, finished or not, until the next day's word.
+const DAILY_GAME_KEY = 'wordchain.solo.dailyGame';
+
+function saveDailyGame(result = null) {
+  if (!currentDaily) return;
+  const game = {
+    day: currentDailyDay, used, result, reachedMilestone, startingBestChain, startingBestWordLen,
+    timeLimit: $('timelimit').value,
+  };
+  try { localStorage.setItem(DAILY_GAME_KEY, JSON.stringify(game)); } catch (e) { /* private mode: can't be resumed */ }
+}
+
+/** Put today's saved daily game back on the board, without recording anything again. False if there isn't one. */
+function resumeDailyGame() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(DAILY_GAME_KEY)); } catch (e) { /* nothing to resume */ }
+  if (!saved || saved.day !== dailyNumber()) return false;
+
+  $('timelimit').value = saved.timeLimit;
+  showTimeLimit();
+  newGame(true);
+  ({ reachedMilestone, startingBestChain, startingBestWordLen } = saved);
+  for (const word of saved.used.slice(1)) {
+    used.push(word);
+    addToHistory(word);
+    if (word.length > longestWord.length) longestWord = word;
+  }
+  current = used[used.length - 1];
+  gameTouched = used.length > 1;
+  setCurrentWord();
+  updateScoreLine();
+
+  if (saved.result) {
+    showResult(saved.result.reason, saved.result.ending);
+  } else {
+    setStatus('Keep going!');
+    startClock();
+  }
+  return true;
 }
 
 // ---------- Sharing ----------
@@ -619,4 +667,4 @@ renderRecord();
 renderStreak();
 showTrophy();
 showTimeLimit();
-newGame(lastDailyPlayed() < dailyNumber());
+if (!resumeDailyGame()) newGame(lastDailyPlayed() < dailyNumber());

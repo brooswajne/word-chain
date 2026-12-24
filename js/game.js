@@ -290,6 +290,7 @@ function celebrateOrCommiserate(playerWon, ending, atLevel = level(), alsoBeaten
   if (playerWon) levelsBeaten.push(atLevel);       // after the streak check above, which wants the first result only
   if (playerWon && atLevel === 'expert') beatImpossible();
   showShare(playerWon, ending, atLevel);
+  saveDailyGame();
 }
 
 // ---------- Easter egg: beating Impossible ----------
@@ -616,6 +617,7 @@ function playerPlays(word) {
 function computerTurn() {
   setStatus('Computer is thinking…');
   computerThinking = true;
+  saveDailyGame();
   setPlayerControls(false);
   setTimeout(() => {
     activeLevel = level();                            // pinned for this whole round, however long it takes
@@ -628,6 +630,7 @@ function computerTurn() {
     setPlayerControls(true);
     $('input').focus();
     startClock();
+    saveDailyGame();
   }, COMPUTER_DELAY_MS);
 }
 
@@ -662,6 +665,10 @@ function computerStuck() {
 
   setStatus(message);
   celebrateOrCommiserate(true, null, top, alsoBeaten);      // the game itself carries on
+  offerToKeepPlaying(higher);
+}
+
+function offerToKeepPlaying(higher) {
   askInMessageLine('Want more?',
     makeButton(`Keep playing on ${levelName(higher)}`, () => {
       if (gameOver) return;
@@ -720,8 +727,63 @@ function giveUp() {
   endGame(false, message, ending, activeLevel);
 }
 
-/** The first game after the page loads: today's daily word, unless it has already been played today. */
+// ---------- Coming back to today's daily game ----------
+// The daily game is saved as it goes, so reloading the page returns to it, finished or not, until the next day's word.
+
+const DAILY_GAME_KEY = 'wordchain.dailyGame';
+
+function saveDailyGame() {
+  if (!currentDaily) return;
+  const game = {
+    day: currentDailyDay, used, gameOver, activeLevel, levelsBeaten,
+    level: level(), timeLimit: $('timelimit').value,
+    status: $('turn').textContent, banner: $('result').textContent,
+    result: $('share').hidden ? null : lastResult,     // (a win can be showing while there's still an offer to keep playing)
+  };
+  try { localStorage.setItem(DAILY_GAME_KEY, JSON.stringify(game)); } catch (e) { /* private mode: can't be resumed */ }
+}
+
+/** Put today's saved daily game back on the board, without recording anything again. False if there isn't one. */
+function resumeDailyGame() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(DAILY_GAME_KEY)); } catch (e) { /* nothing to resume */ }
+  if (!saved || saved.day !== dailyNumber()) return false;
+
+  document.querySelector('input[name=first][value=computer]').checked = true;     // some browsers remember it across a reload
+  setLevel(saved.level);
+  $('timelimit').value = saved.timeLimit;
+  showTimeLimit();
+  newGame(true);
+  saved.used.slice(1).forEach((word, i) => playMove(word, i % 2 ? 'cpu' : 'you'));
+  activeLevel = saved.activeLevel;
+  levelsBeaten = saved.levelsBeaten;
+
+  if (saved.result) {
+    stopClock();
+    setPlayerControls(false);
+    gameOver = saved.gameOver;
+    computerThinking = !gameOver;
+    setStatus(saved.status);
+    lastResult = saved.result;
+    $('result').textContent = saved.banner;
+    $('result').style.color = lastResult.playerWon ? 'var(--you)' : 'var(--cpu)';
+    $('dailycta').hidden = false;
+    $('share').hidden = false;
+    updateSharePreview();
+    if (!gameOver) offerToKeepPlaying(nextLevelWithMoves(current, used, activeLevel));
+  } else if (used.length % 2 === 0) {                  // the page was left while the computer was thinking
+    stopClock();
+    computerTurn();
+  } else {
+    setStatus('Your move!');
+    startClock();
+  }
+  return true;
+}
+
+/** The first game after the page loads: today's daily game, unless it was played today and can't be resumed. */
 function startFirstGame() {
+  if (resumeDailyGame()) return;
   newGame(!goesFirst() && lastDailyPlayed() !== dailyNumber());
 }
 
